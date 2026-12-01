@@ -76,14 +76,76 @@
   }
   function seconds(d, min, max) { return Math.min(max || 2.2, Math.max(min || 0.35, d)); }
 
+  // ---------- analog life ----------
+  // Every hit is a little different: the supply sags, parts warm up, nothing is exact.
+  function gauss(r) { return (r() + r() + r()) / 1.5; } // roughly -1 … 1, bell-shaped
+  const FREQ = ['f0', 'f1', 'f2', 'fc', 'fm', 'bpf', 'hpf', 'rate'];
+  const TIME = ['tau', 'tauBody', 'tauNoise', 'punchTau'];
+  function drift(d, seed) {
+    const r = rng(seed * 7919 + 17);
+    const dd = Object.assign({}, d);
+    const pitch = 1 + 0.009 * gauss(r), decay = 1 + 0.07 * gauss(r);
+    for (const f of FREQ) if (typeof d[f] === 'number') dd[f] = d[f] * pitch * (1 + 0.003 * gauss(r));
+    for (const f of TIME) if (typeof d[f] === 'number') dd[f] = d[f] * decay;
+    if (Array.isArray(d.freqs)) dd.freqs = d.freqs.map(f => f * pitch * (1 + 0.006 * gauss(r)));
+    if (typeof d.punch === 'number') dd.punch = d.punch * (1 + 0.06 * gauss(r));
+    if (typeof d.index === 'number') dd.index = d.index * (1 + 0.08 * gauss(r));
+    dd.ratio = dd.fc && dd.fm ? dd.fm / dd.fc : d.ratio;
+    dd._amp = Math.pow(10, (1.2 * gauss(r)) / 20);
+    return dd;
+  }
+  // after the circuit: supply sag + slow wobble (time warp), uneven op-amp clipping,
+  // a dull top end, mains hum, hiss, a little DC – then clamp like a real output would
+  function analogize(a, sr, seed, d) {
+    const r = rng(seed * 104729 + 3);
+    const len = a.length;
+    // 1) wobble and sag: read the signal at a slightly varying speed
+    const wf = 2.5 + 4 * Math.abs(r()), wd = 0.0022 + 0.0018 * Math.abs(r()), ph = r() * 6.28;
+    const wf2 = 0.4 + 0.6 * Math.abs(r()), wd2 = 0.0015 * Math.abs(r());
+    const sag = 0.008 + 0.01 * Math.abs(r());
+    const w = new Float32Array(len);
+    let pos = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      const i0 = Math.floor(pos), fr = pos - i0;
+      w[i] = i0 + 1 < len ? a[i0] * (1 - fr) + a[i0 + 1] * fr : 0;
+      pos += 1 + wd * Math.sin(2 * Math.PI * wf * t + ph) + wd2 * Math.sin(2 * Math.PI * wf2 * t) - sag * Math.exp(-t / 0.05);
+    }
+    // 2) uneven clipping (even harmonics), 3) dull top end, 4) hum, hiss, DC
+    const drive = 1.15 + 0.25 * Math.abs(r()), asym = 0.1 + 0.08 * Math.abs(r());
+    const fcut = 9000 + 6000 * Math.abs(r()), c = Math.exp(-2 * Math.PI * fcut / sr);
+    const humA = 0.0025 + 0.002 * Math.abs(r()), hissA = 0.0012, dc = 0.01 * r();
+    const nz = rng(seed + 99);
+    const amp = d && d._amp ? d._amp : 1;
+    let lp = 0, dcState = dc;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      let x = w[i] * amp;
+      x = Math.tanh(drive * (x + asym * x * x)) / Math.tanh(drive);
+      lp = (1 - c) * x + c * lp;
+      dcState *= 0.99995;
+      let y = lp + dcState + humA * (Math.sin(2 * Math.PI * 50 * t) + 0.45 * Math.sin(2 * Math.PI * 100 * t + 1) + 0.25 * Math.sin(2 * Math.PI * 150 * t)) + hissA * nz();
+      a[i] = Math.max(-1, Math.min(1, y));
+    }
+    // soft edges so nothing clicks at the end
+    const f = Math.min(len, Math.round(sr * 0.02));
+    for (let i = 0; i < f; i++) a[len - 1 - i] *= i / f;
+    return a;
+  }
+
   // node: test point name, 'jack', or 'auto' (furthest working point, d.reach)
+  // opts.hitSeed: which "take" this is (every trigger in the app passes a new one)
+  // opts.clean: true = the ideal circuit without analog life (used for analysis)
   function renderHit(k, d, node, opts) {
     opts = opts || {};
     const sr = opts.sampleRate || SR;
     if (!node || node === 'auto') node = d.reach === 'none' ? (k.TESTPOINTS[0] && k.TESTPOINTS[0].node) : d.reach;
     if (node === 'jack' && !d.outJack) return new Float32Array(Math.round(sr * 0.3));
-    const out = k.render(d, node, Object.assign({ sampleRate: sr }, opts), DSP);
+    const seed = opts.hitSeed == null ? 1234 : opts.hitSeed;
+    const dd = opts.clean ? d : drift(d, seed);
+    const out = k.render(dd, node, Object.assign({ sampleRate: sr }, opts), DSP);
     if (d.hum && d.chip && node !== (k.TESTPOINTS[0] && k.TESTPOINTS[0].node)) hum(out, sr, opts.seed);
+    if (!opts.clean) analogize(out, sr, seed, dd);
     return out;
   }
 
@@ -114,7 +176,7 @@
   }
 
   const DSP = { SR, rng, pulse, svf, ring, noise, env, normalise, fadeOut, softClip, hum, seconds };
-  const api = Object.assign({ renderHit, peak, rms, zcFreq, decayTime, brightness }, { DSP });
+  const api = Object.assign({ renderHit, drift, analogize, peak, rms, zcFreq, decayTime, brightness }, { DSP });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { synth: api });
 })(typeof window !== 'undefined' ? window : globalThis);

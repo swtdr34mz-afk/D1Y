@@ -30,6 +30,7 @@
     const b = st.builds[k.id];
     if (!b || !validBoard(k, b.board)) st.builds[k.id] = { board: C.emptyBoard(k), step: 1, done: false };
     st.builds[k.id].board.kit = k.id;
+    if (st.builds[k.id].board.seed == null) st.builds[k.id].board.seed = C.newSeed(); // your own parts, your own tolerances
     for (const r in k.POTS) if (st.builds[k.id].board.pots[r] == null) st.builds[k.id].board.pots[r] = k.POTS[r];
   }
   if (!C.kit(st.kit)) st.kit = 'kick';
@@ -65,6 +66,8 @@
     const g = ac.createGain(); g.gain.value = gain == null ? 1 : gain;
     src.connect(g); g.connect(master); src.start(when || 0);
   }
+
+  const take = () => Math.floor(Math.random() * 1e9); // every hit is a new take
 
   // ---------- helpers ----------
   function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
@@ -352,7 +355,7 @@
     const node = probeNode(d);
     const btn = $('trigBtn'); btn.classList.add('hit'); setTimeout(() => btn.classList.remove('hit'), 140);
     if (node === 'none') { drawScope(null); setMeasure(''); toast(t('probeNone')); return; }
-    const wave = S.renderHit(k, d, node);
+    const wave = S.renderHit(k, d, node, { hitSeed: take() });
     play(wave);
     drawScope(wave, scopeSpan(k, d, node));
     setMeasure(measureText(k, d, node, wave));
@@ -445,7 +448,7 @@
   function modBoard(id) {
     if (st.builds[id] && st.builds[id].done) return st.builds[id].board;
     if (st.rack.borrowed[id]) {
-      if (!st.rack.boards[id]) st.rack.boards[id] = C.fullBoard(C.kit(id));
+      if (!st.rack.boards[id]) { st.rack.boards[id] = C.fullBoard(C.kit(id)); st.rack.boards[id].seed = C.newSeed(); }
       return st.rack.boards[id];
     }
     return null;
@@ -494,10 +497,16 @@
     }
     return 0;
   }
+  // a few different takes per voice, picked at random on every hit – never the same twice in a row
   function voiceBuf(v) {
     const b = modBoard(v); const key = JSON.stringify(b);
-    if (!rk.bufs[v] || rk.bufs[v].key !== key) { const k = C.kit(v); const w = S.renderHit(k, C.analyze(k, b), 'jack'); rk.bufs[v] = { key, wave: w, buf: toBuffer(w) }; }
-    return rk.bufs[v];
+    if (!rk.bufs[v] || rk.bufs[v].key !== key) rk.bufs[v] = { key, takes: [], last: -1 };
+    const pool = rk.bufs[v];
+    let i = Math.floor(Math.random() * 6);
+    if (i === pool.last) i = (i + 1) % 6;
+    pool.last = i;
+    if (!pool.takes[i]) { const k = C.kit(v); const w = S.renderHit(k, C.analyze(k, b), 'jack', { hitSeed: take() }); pool.takes[i] = { wave: w, buf: toBuffer(w) }; }
+    return pool.takes[i];
   }
   function hit(v, when) {
     const g = voiceGain(v) * st.rack.vol;
@@ -640,18 +649,18 @@
     if (el.id === 'nextStep') { build().step = Math.min(K().STEPS, build().step + 1); viewStep = null; saveBuilds(); renderBoard(); renderBuildSide(); updateProbeLabel(); return; }
     if (el.id === 'backCur') { viewStep = null; renderBuildSide(); return; }
     if (el.id === 'goRack') { setMode('rack'); return; }
-    if (el.id === 'restart') { if (confirmRestart()) { st.builds[st.kit] = { board: C.emptyBoard(K()), step: 1, done: false }; st.selected = null; saveBuilds(); render(); } return; }
+    if (el.id === 'restart') { if (confirmRestart()) { st.builds[st.kit] = { board: Object.assign(C.emptyBoard(K()), { seed: C.newSeed() }), step: 1, done: false }; st.selected = null; saveBuilds(); render(); } return; }
     if (inspectorEvents(e)) return;
     const tk = el.closest('[data-task]'); if (tk) { selectTask(tk.dataset.task); drawScope(null); setMeasure(''); return; }
     if (el.id === 'showHint') { st.hintShown[taskKey()] = true; renderTestSide(); return; }
     if (el.id === 'resetTask') { st.taskBoards[taskKey()] = T.startBoard(st.kit, curTask()); st.selected = null; afterTestChange(); return; }
     if (el.id === 'playTarget' || el.id === 'playMine') {
       const k = K(), b = el.id === 'playTarget' ? T.targetBoard(st.kit, curTask()) : curBoard();
-      const d = C.analyze(k, b); const w = S.renderHit(k, d, 'jack'); play(w); drawScope(w, scopeSpan(k, d, 'jack')); setMeasure(measureText(k, d, 'jack', w));
+      const d = C.analyze(k, b); const w = S.renderHit(k, d, 'jack', { hitSeed: take() }); play(w); drawScope(w, scopeSpan(k, d, 'jack')); setMeasure(measureText(k, d, 'jack', w));
       return;
     }
     const ls = el.closest('[data-listen]');
-    if (ls && st.q) { const k = C.kit(st.q.kit || 'kick'); const w = S.renderHit(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack'); play(w); drawScope(w, scopeSpan(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack')); return; }
+    if (ls && st.q) { const k = C.kit(st.q.kit || 'kick'); const w = S.renderHit(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack', { hitSeed: take() }); play(w); drawScope(w, scopeSpan(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack')); return; }
     const an = el.closest('[data-ans]'); if (an && !an.disabled) { answerQ(+an.dataset.ans); return; }
     if (el.id === 'nextQ') { st.q = null; renderSchool(); return; }
     if (el.id === 'resetSchool') { st.school = SC.newState(); st.q = null; save('school', st.school); renderSchool(); return; }

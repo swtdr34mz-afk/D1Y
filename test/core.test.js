@@ -147,7 +147,7 @@ t('kick: reversed chip is silent at the jack, missing decoupling hums', () => {
   const k = C.kit('kick');
   const b = C.fullBoard(k); b.parts.U1.flipped = true;
   const d = C.analyze(k, b);
-  assert.strictEqual(S.peak(S.renderHit(k, d, 'jack')), 0);
+  assert.ok(S.peak(S.renderHit(k, d, 'jack')) < 0.03, 'only hiss and hum left');
   assert.ok(S.peak(S.renderHit(k, d, 'trig')) > 0.3);
   const h = C.fullBoard(k); h.parts.C5.placed = false;
   const tail = S.renderHit(k, C.analyze(k, h), 'jack', { seconds: 2.2 });
@@ -193,6 +193,26 @@ t('seq: clock about 110 BPM, pattern follows the switches, mixer plays a beat', 
   const ca = clicks(S.renderHit(k, C.analyze(k, all), 'pattern')), co = clicks(S.renderHit(k, C.analyze(k, one), 'pattern'));
   assert.ok(ca >= 14 && Math.abs(ca / co - 4) < 0.6, `clicks ${ca} vs ${co}`);
   assert.ok(S.rms(S.renderHit(k, d, 'jack')) > 0.05);
+});
+
+t('analog life: every hit differs a little, every build has its own tuning', () => {
+  for (const k of KITS) {
+    const d = C.analyze(k, C.fullBoard(k));
+    const a = S.renderHit(k, d, 'jack', { hitSeed: 1 }), b = S.renderHit(k, d, 'jack', { hitSeed: 2 });
+    let diff = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
+    assert.ok(diff > 0.01, k.id + ' takes differ');
+    for (const v of a) assert.ok(Number.isFinite(v) && Math.abs(v) <= 1);
+  }
+  const k = C.kit('kick');
+  const ideal = C.analyze(k, C.fullBoard(k)).f0;
+  const fs = [];
+  for (let seed = 1; seed <= 20; seed++) { const b = C.fullBoard(k); b.seed = seed; fs.push(C.analyze(k, b).f0); }
+  assert.ok(new Set(fs.map(f => f.toFixed(2))).size > 15, 'builds differ');
+  for (const f of fs) assert.ok(Math.abs(f / ideal - 1) < 0.12, 'within tolerance ' + f);
+  // a hit keeps its pitch roughly (drift < 3 %), it does not go out of tune wildly
+  const w = S.renderHit(k, C.analyze(k, C.fullBoard(k)), 'jack', { hitSeed: 77 });
+  const f = S.zcFreq(w, SR, Math.round(SR * 0.15), Math.round(SR * 0.4));
+  assert.ok(Math.abs(f / ideal - 1) < 0.04, 'pitch ' + f);
 });
 
 t('school: levels go up on right and down on wrong answers', () => {

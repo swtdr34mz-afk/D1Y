@@ -1,3 +1,10 @@
+## 0.2.1
+- Raw analog sound: every hit is a new take – the pitch drifts a little, the decay and level vary, the supply sags on each hit
+- Every build has its own parts: resistors ±5 %, ceramics ±10 %, electrolytics ±20 %, pots with slightly bent tapers – no two modules sound alike
+- Slow wobble, uneven op-amp clipping, a dull top end, mains hum, hiss and a bit of DC on every output
+- HATS oscillators with uneven duty cycles and drift, the SEQ clock is never perfectly steady
+- The rack plays different takes on every hit
+
 ## 0.2.0
 - Four new kits: SNARE (two resonators + transistor noise), HATS (six square oscillators, band-pass, open/closed switch), FM DRUM (two oscillators, OTA VCA) and SEQ+MIX (555 clock, 4-step shift register, 4-channel mixer)
 - Every kit with its own guided BUILD steps, test points, sound targets, repair jobs and SCHOOL questions

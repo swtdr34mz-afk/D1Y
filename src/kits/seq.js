@@ -102,11 +102,11 @@
 
   // bench voices: your own built KICK/HATS when finished, otherwise the factory ones
   let benchCache = {};
-  function bench(id, sr) {
+  function bench(id, sr, take) {
     const S = root.D1Y.synth, k = C.kit(id);
     const b = (root.D1Y.benchBoards && root.D1Y.benchBoards[id]) || C.fullBoard(k);
-    const key = id + JSON.stringify(b);
-    if (!benchCache[key]) benchCache = Object.assign({}, benchCache, { [key]: S.renderHit(k, C.analyze(k, b), 'jack', { sampleRate: sr, seconds: 0.6 }) });
+    const key = id + (take || 0) + JSON.stringify(b);
+    if (!benchCache[key]) benchCache = Object.assign({}, benchCache, { [key]: S.renderHit(k, C.analyze(k, b), 'jack', { sampleRate: sr, seconds: 0.6, hitSeed: 500 + (take || 0) }) });
     return benchCache[key];
   }
 
@@ -121,15 +121,15 @@
     const r = X.rng(9);
     const ticks = [];
     let t = 0.01;
-    for (let k = 0; t < len / sr; k++) { ticks.push([t, k % 4]); t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1); }
+    for (let k = 0; t < len / sr; k++) { ticks.push([t, k % 4]); t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1 + 0.006 * r()); }
     const click = (at, amp) => { const i0 = Math.round(at * sr); for (let i = 0; i < Math.round(sr * 0.004) && i0 + i < len; i++) out[i0 + i] += amp * Math.exp(-i / (sr * 0.0006)); };
     if (node === 'clock') { ticks.forEach(([tt]) => click(tt, 0.8)); return out; }
     if (!d.seq) return out;
     if (node === 'pattern') { ticks.forEach(([tt, s]) => { if (d.pattern[s]) click(tt, 0.8); }); return out; }
     if (!(d.mixer || d.mixClip)) return out;
-    const kick = bench('kick', sr), hat = bench('hats', sr);
+    const kicks = [0, 1, 2].map(n => bench('kick', sr, n)), hats = [0, 1, 2].map(n => bench('hats', sr, n));
     const add = (buf, at, g) => { const i0 = Math.round(at * sr); for (let i = 0; i < buf.length && i0 + i < len; i++) out[i0 + i] += buf[i] * g; };
-    ticks.forEach(([tt, s]) => { if (d.pattern[s]) add(kick, tt, d.levels[0] * 0.8); if (s % 2 === 1) add(hat, tt, d.levels[1] * 0.45); });
+    ticks.forEach(([tt, s], n) => { if (d.pattern[s]) add(kicks[n % 3], tt, d.levels[0] * 0.8); if (s % 2 === 1) add(hats[(n * 2) % 3], tt, d.levels[1] * 0.45); });
     for (let i = 0; i < len; i++) out[i] *= d.gain;
     if (d.mixClip) for (let i = 0; i < len; i++) out[i] = Math.max(-0.35, Math.min(0.35, out[i])) * 2.4;
     else for (let i = 0; i < len; i++) out[i] = Math.tanh(out[i]);

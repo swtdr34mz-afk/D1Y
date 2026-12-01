@@ -222,7 +222,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   <footer class="foot" id="foot"></footer>
 </div>
 <div class="modal" id="modal" hidden><div class="modalBox"><div id="modalBody"></div><button class="btn" id="modalClose"></button></div></div>
-<script>window.D1Y_VERSION = "0.2.0";</script>
+<script>window.D1Y_VERSION = "0.2.1";</script>
 <script>
 // D1Y – UI texts (English default, German switch).
 (function (root) {
@@ -367,17 +367,34 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   }
 
   // helpers handed to each kit's analyze()
+  // Real parts are never exact. A board with a seed (every board you build) gets
+  // its own component tolerances: resistors ±5 %, film caps ±5 %, ceramics ±10 %,
+  // electrolytics ±20 %, pots with a slightly bent taper. Same board = same "sound
+  // fingerprint", but no two builds are identical.
+  const TOL = { res: 0.05, film: 0.05, cer: 0.1, elec: 0.2 };
+  function h32(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function u(seed, key) { return (h32(seed + '|' + key) / 4294967295) * 2 - 1; } // -1 … 1
+  function tolerance(board, k, ref) {
+    if (board.seed == null) return 1;
+    const kind = k.BY_REF[ref] && k.BY_REF[ref].kind;
+    return 1 + (TOL[kind] || 0) * u(board.seed, ref);
+  }
   function helpers(k, board) {
     const st = board.parts;
     const placed = r => !!(st[r] && st[r].placed);
     const ok = r => placed(r) && !(k.BY_REF[r].pol && st[r].flipped);
-    const val = r => parseValue(st[r].value);
-    const valOr = (r, def) => placed(r) ? parseValue(st[r].value) : def;
-    const pot = r => Math.min(1, Math.max(0, board.pots[r] == null ? 0.5 : board.pots[r]));
+    const val = r => parseValue(st[r].value) * tolerance(board, k, r);
+    const valOr = (r, def) => placed(r) ? val(r) : def;
+    const pot = r => {
+      let v = Math.min(1, Math.max(0, board.pots[r] == null ? 0.5 : board.pots[r]));
+      if (board.seed != null && /^RV/.test(r)) v = Math.min(1, Math.max(0, Math.pow(v, 1 + 0.12 * u(board.seed, r + 'taper')) + 0.012 * u(board.seed, r + 'off')));
+      return v;
+    };
     const potOr = (r, def) => placed(r) ? pot(r) : def;
     const sw = r => !!board.pots[r];
     return { placed, ok, val, valOr, pot, potOr, sw, parts: st };
   }
+  function newSeed() { return Math.floor(Math.random() * 1e9); }
   function analyze(k, board) {
     const d = k.analyze(helpers(k, board), board);
     d.issues = d.issues || [];
@@ -416,7 +433,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     ]);
   }
 
-  const api = { basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
+  const api = { newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { circuit: api });
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -501,14 +518,76 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   }
   function seconds(d, min, max) { return Math.min(max || 2.2, Math.max(min || 0.35, d)); }
 
+  // ---------- analog life ----------
+  // Every hit is a little different: the supply sags, parts warm up, nothing is exact.
+  function gauss(r) { return (r() + r() + r()) / 1.5; } // roughly -1 … 1, bell-shaped
+  const FREQ = ['f0', 'f1', 'f2', 'fc', 'fm', 'bpf', 'hpf', 'rate'];
+  const TIME = ['tau', 'tauBody', 'tauNoise', 'punchTau'];
+  function drift(d, seed) {
+    const r = rng(seed * 7919 + 17);
+    const dd = Object.assign({}, d);
+    const pitch = 1 + 0.009 * gauss(r), decay = 1 + 0.07 * gauss(r);
+    for (const f of FREQ) if (typeof d[f] === 'number') dd[f] = d[f] * pitch * (1 + 0.003 * gauss(r));
+    for (const f of TIME) if (typeof d[f] === 'number') dd[f] = d[f] * decay;
+    if (Array.isArray(d.freqs)) dd.freqs = d.freqs.map(f => f * pitch * (1 + 0.006 * gauss(r)));
+    if (typeof d.punch === 'number') dd.punch = d.punch * (1 + 0.06 * gauss(r));
+    if (typeof d.index === 'number') dd.index = d.index * (1 + 0.08 * gauss(r));
+    dd.ratio = dd.fc && dd.fm ? dd.fm / dd.fc : d.ratio;
+    dd._amp = Math.pow(10, (1.2 * gauss(r)) / 20);
+    return dd;
+  }
+  // after the circuit: supply sag + slow wobble (time warp), uneven op-amp clipping,
+  // a dull top end, mains hum, hiss, a little DC – then clamp like a real output would
+  function analogize(a, sr, seed, d) {
+    const r = rng(seed * 104729 + 3);
+    const len = a.length;
+    // 1) wobble and sag: read the signal at a slightly varying speed
+    const wf = 2.5 + 4 * Math.abs(r()), wd = 0.0022 + 0.0018 * Math.abs(r()), ph = r() * 6.28;
+    const wf2 = 0.4 + 0.6 * Math.abs(r()), wd2 = 0.0015 * Math.abs(r());
+    const sag = 0.008 + 0.01 * Math.abs(r());
+    const w = new Float32Array(len);
+    let pos = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      const i0 = Math.floor(pos), fr = pos - i0;
+      w[i] = i0 + 1 < len ? a[i0] * (1 - fr) + a[i0 + 1] * fr : 0;
+      pos += 1 + wd * Math.sin(2 * Math.PI * wf * t + ph) + wd2 * Math.sin(2 * Math.PI * wf2 * t) - sag * Math.exp(-t / 0.05);
+    }
+    // 2) uneven clipping (even harmonics), 3) dull top end, 4) hum, hiss, DC
+    const drive = 1.15 + 0.25 * Math.abs(r()), asym = 0.1 + 0.08 * Math.abs(r());
+    const fcut = 9000 + 6000 * Math.abs(r()), c = Math.exp(-2 * Math.PI * fcut / sr);
+    const humA = 0.0025 + 0.002 * Math.abs(r()), hissA = 0.0012, dc = 0.01 * r();
+    const nz = rng(seed + 99);
+    const amp = d && d._amp ? d._amp : 1;
+    let lp = 0, dcState = dc;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      let x = w[i] * amp;
+      x = Math.tanh(drive * (x + asym * x * x)) / Math.tanh(drive);
+      lp = (1 - c) * x + c * lp;
+      dcState *= 0.99995;
+      let y = lp + dcState + humA * (Math.sin(2 * Math.PI * 50 * t) + 0.45 * Math.sin(2 * Math.PI * 100 * t + 1) + 0.25 * Math.sin(2 * Math.PI * 150 * t)) + hissA * nz();
+      a[i] = Math.max(-1, Math.min(1, y));
+    }
+    // soft edges so nothing clicks at the end
+    const f = Math.min(len, Math.round(sr * 0.02));
+    for (let i = 0; i < f; i++) a[len - 1 - i] *= i / f;
+    return a;
+  }
+
   // node: test point name, 'jack', or 'auto' (furthest working point, d.reach)
+  // opts.hitSeed: which "take" this is (every trigger in the app passes a new one)
+  // opts.clean: true = the ideal circuit without analog life (used for analysis)
   function renderHit(k, d, node, opts) {
     opts = opts || {};
     const sr = opts.sampleRate || SR;
     if (!node || node === 'auto') node = d.reach === 'none' ? (k.TESTPOINTS[0] && k.TESTPOINTS[0].node) : d.reach;
     if (node === 'jack' && !d.outJack) return new Float32Array(Math.round(sr * 0.3));
-    const out = k.render(d, node, Object.assign({ sampleRate: sr }, opts), DSP);
+    const seed = opts.hitSeed == null ? 1234 : opts.hitSeed;
+    const dd = opts.clean ? d : drift(d, seed);
+    const out = k.render(dd, node, Object.assign({ sampleRate: sr }, opts), DSP);
     if (d.hum && d.chip && node !== (k.TESTPOINTS[0] && k.TESTPOINTS[0].node)) hum(out, sr, opts.seed);
+    if (!opts.clean) analogize(out, sr, seed, dd);
     return out;
   }
 
@@ -539,7 +618,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   }
 
   const DSP = { SR, rng, pulse, svf, ring, noise, env, normalise, fadeOut, softClip, hum, seconds };
-  const api = Object.assign({ renderHit, peak, rms, zcFreq, decayTime, brightness }, { DSP });
+  const api = Object.assign({ renderHit, drift, analogize, peak, rms, zcFreq, decayTime, brightness }, { DSP });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { synth: api });
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1149,8 +1228,9 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function squares(len, freqs, sr) {
     const out = new Float32Array(len);
     freqs.forEach((f, k) => {
-      let ph = (k * 0.137) % 1; const inc = f / sr;
-      for (let i = 0; i < len; i++) { out[i] += ph < 0.5 ? 1 : -1; ph += inc; if (ph >= 1) ph -= 1; }
+      // real 40106 oscillators: duty cycle never exactly 50 %, a little thermal drift
+      let ph = (k * 0.137) % 1; const inc = f / sr; const duty = 0.5 + 0.035 * Math.sin(k * 12.9898 + f);
+      for (let i = 0; i < len; i++) { out[i] += ph < duty ? 1 : -1; ph += inc * (1 + 0.002 * Math.sin(i / sr * (1.3 + k * 0.7))); if (ph >= 1) ph -= 1; }
     });
     for (let i = 0; i < len; i++) out[i] /= Math.max(1, freqs.length);
     return out;
@@ -1592,11 +1672,11 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 
   // bench voices: your own built KICK/HATS when finished, otherwise the factory ones
   let benchCache = {};
-  function bench(id, sr) {
+  function bench(id, sr, take) {
     const S = root.D1Y.synth, k = C.kit(id);
     const b = (root.D1Y.benchBoards && root.D1Y.benchBoards[id]) || C.fullBoard(k);
-    const key = id + JSON.stringify(b);
-    if (!benchCache[key]) benchCache = Object.assign({}, benchCache, { [key]: S.renderHit(k, C.analyze(k, b), 'jack', { sampleRate: sr, seconds: 0.6 }) });
+    const key = id + (take || 0) + JSON.stringify(b);
+    if (!benchCache[key]) benchCache = Object.assign({}, benchCache, { [key]: S.renderHit(k, C.analyze(k, b), 'jack', { sampleRate: sr, seconds: 0.6, hitSeed: 500 + (take || 0) }) });
     return benchCache[key];
   }
 
@@ -1611,15 +1691,15 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const r = X.rng(9);
     const ticks = [];
     let t = 0.01;
-    for (let k = 0; t < len / sr; k++) { ticks.push([t, k % 4]); t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1); }
+    for (let k = 0; t < len / sr; k++) { ticks.push([t, k % 4]); t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1 + 0.006 * r()); }
     const click = (at, amp) => { const i0 = Math.round(at * sr); for (let i = 0; i < Math.round(sr * 0.004) && i0 + i < len; i++) out[i0 + i] += amp * Math.exp(-i / (sr * 0.0006)); };
     if (node === 'clock') { ticks.forEach(([tt]) => click(tt, 0.8)); return out; }
     if (!d.seq) return out;
     if (node === 'pattern') { ticks.forEach(([tt, s]) => { if (d.pattern[s]) click(tt, 0.8); }); return out; }
     if (!(d.mixer || d.mixClip)) return out;
-    const kick = bench('kick', sr), hat = bench('hats', sr);
+    const kicks = [0, 1, 2].map(n => bench('kick', sr, n)), hats = [0, 1, 2].map(n => bench('hats', sr, n));
     const add = (buf, at, g) => { const i0 = Math.round(at * sr); for (let i = 0; i < buf.length && i0 + i < len; i++) out[i0 + i] += buf[i] * g; };
-    ticks.forEach(([tt, s]) => { if (d.pattern[s]) add(kick, tt, d.levels[0] * 0.8); if (s % 2 === 1) add(hat, tt, d.levels[1] * 0.45); });
+    ticks.forEach(([tt, s], n) => { if (d.pattern[s]) add(kicks[n % 3], tt, d.levels[0] * 0.8); if (s % 2 === 1) add(hats[(n * 2) % 3], tt, d.levels[1] * 0.45); });
     for (let i = 0; i < len; i++) out[i] *= d.gain;
     if (d.mixClip) for (let i = 0; i < len; i++) out[i] = Math.max(-0.35, Math.min(0.35, out[i])) * 2.4;
     else for (let i = 0; i < len; i++) out[i] = Math.tanh(out[i]);
@@ -2730,6 +2810,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const b = st.builds[k.id];
     if (!b || !validBoard(k, b.board)) st.builds[k.id] = { board: C.emptyBoard(k), step: 1, done: false };
     st.builds[k.id].board.kit = k.id;
+    if (st.builds[k.id].board.seed == null) st.builds[k.id].board.seed = C.newSeed(); // your own parts, your own tolerances
     for (const r in k.POTS) if (st.builds[k.id].board.pots[r] == null) st.builds[k.id].board.pots[r] = k.POTS[r];
   }
   if (!C.kit(st.kit)) st.kit = 'kick';
@@ -2765,6 +2846,8 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const g = ac.createGain(); g.gain.value = gain == null ? 1 : gain;
     src.connect(g); g.connect(master); src.start(when || 0);
   }
+
+  const take = () => Math.floor(Math.random() * 1e9); // every hit is a new take
 
   // ---------- helpers ----------
   function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
@@ -3052,7 +3135,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const node = probeNode(d);
     const btn = $('trigBtn'); btn.classList.add('hit'); setTimeout(() => btn.classList.remove('hit'), 140);
     if (node === 'none') { drawScope(null); setMeasure(''); toast(t('probeNone')); return; }
-    const wave = S.renderHit(k, d, node);
+    const wave = S.renderHit(k, d, node, { hitSeed: take() });
     play(wave);
     drawScope(wave, scopeSpan(k, d, node));
     setMeasure(measureText(k, d, node, wave));
@@ -3145,7 +3228,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function modBoard(id) {
     if (st.builds[id] && st.builds[id].done) return st.builds[id].board;
     if (st.rack.borrowed[id]) {
-      if (!st.rack.boards[id]) st.rack.boards[id] = C.fullBoard(C.kit(id));
+      if (!st.rack.boards[id]) { st.rack.boards[id] = C.fullBoard(C.kit(id)); st.rack.boards[id].seed = C.newSeed(); }
       return st.rack.boards[id];
     }
     return null;
@@ -3194,10 +3277,16 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     }
     return 0;
   }
+  // a few different takes per voice, picked at random on every hit – never the same twice in a row
   function voiceBuf(v) {
     const b = modBoard(v); const key = JSON.stringify(b);
-    if (!rk.bufs[v] || rk.bufs[v].key !== key) { const k = C.kit(v); const w = S.renderHit(k, C.analyze(k, b), 'jack'); rk.bufs[v] = { key, wave: w, buf: toBuffer(w) }; }
-    return rk.bufs[v];
+    if (!rk.bufs[v] || rk.bufs[v].key !== key) rk.bufs[v] = { key, takes: [], last: -1 };
+    const pool = rk.bufs[v];
+    let i = Math.floor(Math.random() * 6);
+    if (i === pool.last) i = (i + 1) % 6;
+    pool.last = i;
+    if (!pool.takes[i]) { const k = C.kit(v); const w = S.renderHit(k, C.analyze(k, b), 'jack', { hitSeed: take() }); pool.takes[i] = { wave: w, buf: toBuffer(w) }; }
+    return pool.takes[i];
   }
   function hit(v, when) {
     const g = voiceGain(v) * st.rack.vol;
@@ -3340,18 +3429,18 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (el.id === 'nextStep') { build().step = Math.min(K().STEPS, build().step + 1); viewStep = null; saveBuilds(); renderBoard(); renderBuildSide(); updateProbeLabel(); return; }
     if (el.id === 'backCur') { viewStep = null; renderBuildSide(); return; }
     if (el.id === 'goRack') { setMode('rack'); return; }
-    if (el.id === 'restart') { if (confirmRestart()) { st.builds[st.kit] = { board: C.emptyBoard(K()), step: 1, done: false }; st.selected = null; saveBuilds(); render(); } return; }
+    if (el.id === 'restart') { if (confirmRestart()) { st.builds[st.kit] = { board: Object.assign(C.emptyBoard(K()), { seed: C.newSeed() }), step: 1, done: false }; st.selected = null; saveBuilds(); render(); } return; }
     if (inspectorEvents(e)) return;
     const tk = el.closest('[data-task]'); if (tk) { selectTask(tk.dataset.task); drawScope(null); setMeasure(''); return; }
     if (el.id === 'showHint') { st.hintShown[taskKey()] = true; renderTestSide(); return; }
     if (el.id === 'resetTask') { st.taskBoards[taskKey()] = T.startBoard(st.kit, curTask()); st.selected = null; afterTestChange(); return; }
     if (el.id === 'playTarget' || el.id === 'playMine') {
       const k = K(), b = el.id === 'playTarget' ? T.targetBoard(st.kit, curTask()) : curBoard();
-      const d = C.analyze(k, b); const w = S.renderHit(k, d, 'jack'); play(w); drawScope(w, scopeSpan(k, d, 'jack')); setMeasure(measureText(k, d, 'jack', w));
+      const d = C.analyze(k, b); const w = S.renderHit(k, d, 'jack', { hitSeed: take() }); play(w); drawScope(w, scopeSpan(k, d, 'jack')); setMeasure(measureText(k, d, 'jack', w));
       return;
     }
     const ls = el.closest('[data-listen]');
-    if (ls && st.q) { const k = C.kit(st.q.kit || 'kick'); const w = S.renderHit(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack'); play(w); drawScope(w, scopeSpan(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack')); return; }
+    if (ls && st.q) { const k = C.kit(st.q.kit || 'kick'); const w = S.renderHit(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack', { hitSeed: take() }); play(w); drawScope(w, scopeSpan(k, C.analyze(k, C.modBoard(k, st.q[ls.dataset.listen])), 'jack')); return; }
     const an = el.closest('[data-ans]'); if (an && !an.disabled) { answerQ(+an.dataset.ans); return; }
     if (el.id === 'nextQ') { st.q = null; renderSchool(); return; }
     if (el.id === 'resetSchool') { st.school = SC.newState(); st.q = null; save('school', st.school); renderSchool(); return; }
