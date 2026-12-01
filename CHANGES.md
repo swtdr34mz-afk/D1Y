@@ -1,3 +1,15 @@
+## 0.6.0
+- UNDERGROUND gets a whole workbench: go wild and break things on purpose
+- Seven unlabelled bend points instead of five – one of them is +12 V, one is ground, and every kit hides them somewhere else
+- Solder in more than wires: a resistor, a capacitor, a diode or a photocell (with a lamp you can move) – each changes what a bend does
+- New results: choke, muffle, rectified fuzz, rail slam, bias shift, thump, one-sided clipping, supply sag, decoupling … and the dead short
+- Heat gun and freeze spray: parts drift while hot or frozen and slowly come back – cook an electrolytic and it dries out for good
+- Bench supply from 5 to 18 V: starved and sputtering below 9 V, overdriven above 15 V, burnt chips at 17 V+
+- Any value on any part: 4.7M, 1F, 1Ω – plus putting parts in backwards and pulling them out
+- Sanity check: tells you when something makes no sense, and when it is about to smoke – dangerous setups really do burn parts after a few hits, and you replace them
+- Surprise me: random chaos that never burns anything
+- New badges: Magic smoke and Mad scientist
+
 ## 0.5.0
 - MIDI in: play KICK, SNARE, HATS and FM DRUM from a keyboard or pads (GM drum notes, learn your own), velocity sets the level
 - MIDI clock in: the STEP sequencer and your SEQ follow your DAW or drum machine – start, stop, tempo

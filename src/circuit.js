@@ -85,9 +85,19 @@
   }
   function helpers(k, board) {
     const st = board.parts;
-    const placed = r => !!(st[r] && st[r].placed);
+    const ugs = board.ug || {}, burnt = ugs.burnt || {}, heat = ugs.heat || {}, dry = ugs.dry || {};
+    const placed = r => !!(st[r] && st[r].placed) && !burnt[r];
     const ok = r => placed(r) && !(k.BY_REF[r].pol && st[r].flipped);
-    const val = r => parseValue(st[r].value) * tolerance(board, k, r);
+    // heat gun / freeze spray drift a part's value; a cooked electrolytic stays dried out
+    const thermal = r => {
+      const h = heat[r] || 0, kind = k.BY_REF[r] && k.BY_REF[r].kind;
+      let m = 1;
+      if (h) m *= kind === 'res' ? 1 + 0.3 * h : kind === 'cer' ? 1 - 0.35 * h : kind === 'film' ? 1 + 0.08 * h : kind === 'elec' ? 1 + 0.25 * h : 1;
+      if (dry[r]) m *= 0.35;
+      return m;
+    };
+    const clampV = (r, v) => { const kind = k.BY_REF[r] && k.BY_REF[r].kind; if (!isFinite(v)) return v; return kind === 'res' || kind === 'pot' ? Math.min(1e8, Math.max(1, v)) : (kind === 'film' || kind === 'cer' || kind === 'elec') ? Math.min(1, Math.max(1e-12, v)) : v; };
+    const val = r => clampV(r, parseValue(st[r].value) * tolerance(board, k, r) * thermal(r));
     const valOr = (r, def) => placed(r) ? val(r) : def;
     const pot = r => {
       let v = Math.min(1, Math.max(0, board.pots[r] == null ? 0.5 : board.pots[r]));
@@ -101,19 +111,68 @@
   function newSeed() { return Math.floor(Math.random() * 1e9); }
   // ---------- UNDERGROUND: mods and circuit bends ----------
   // board.mods = { modId: knob 0..1 }  (a mod is installed when its key exists)
-  // board.bends = [[a, b], …]  wires between bend points B1…B5
+  // board.bends = [[a, b, type], …]  something soldered between two of the seven bend points B1…B7
+  //   type: 'wire' | 'res' | 'cap' | 'diode' | 'ldr' (photocell, follows the lamp)
+  // Nobody labelled the points: five sit on signal nodes, one on +12 V, one on ground – different on every kit.
+  // board.ug = { volt, heat: {ref: -1…1}, burnt: {ref: true}, dry: {ref: true}, lamp }
   const BEND_FX = ['starve', 'ring', 'fold', 'stutter', 'scream', 'octdown', 'crush', 'short', 'warp', 'swell'];
-  const BEND_POINTS = 5;
-  function pairIndex(a, b) { const lo = Math.min(a, b), hi = Math.max(a, b); let i = 0; for (let x = 0; x < BEND_POINTS; x++) for (let y = x + 1; y < BEND_POINTS; y++) { if (x === lo && y === hi) return i; i++; } return -1; }
-  // every kit has its own secret map of which wire does what
-  function bendEffect(kitId, a, b) {
-    const order = BEND_FX.slice();
-    let s = h32('bends|' + kitId);
-    for (let i = order.length - 1; i > 0; i--) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; const j = s % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
-    const idx = pairIndex(a, b);
-    return { fx: order[idx], amount: 0.45 + (h32(kitId + 'amt' + idx) % 100) / 180, key: Math.min(a, b) + '-' + Math.max(a, b) };
+  const BEND_TYPES = ['wire', 'res', 'cap', 'diode', 'ldr'];
+  const BEND_POINTS = 7;
+  function shuffled(arr, seed) {
+    const o = arr.slice(); let s = h32(seed);
+    for (let i = o.length - 1; i > 0; i--) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; const j = s % (i + 1); [o[i], o[j]] = [o[j], o[i]]; }
+    return o;
   }
-  function isModded(board) { return !!(board && ((board.mods && Object.keys(board.mods).length) || (board.bends && board.bends.length))); }
+  function bendRoles(kitId) { return shuffled(['V', 'G', 's', 's', 's', 's', 's'], 'roles|' + kitId); }
+  // index of a pair among the five signal points (0…9)
+  function pairIndex(a, b, roles) {
+    const sig = (roles || ['s', 's', 's', 's', 's']).map((x, i) => x === 's' ? i : -1).filter(i => i >= 0);
+    const lo = Math.min(sig.indexOf(a), sig.indexOf(b)), hi = Math.max(sig.indexOf(a), sig.indexOf(b));
+    if (lo < 0) return -1;
+    let i = 0; for (let x = 0; x < sig.length; x++) for (let y = x + 1; y < sig.length; y++) { if (x === lo && y === hi) return i; i++; } return -1;
+  }
+  const L = (en, de) => ({ en, de });
+  const OK = null;
+  // what a part between two kinds of points does: [effect, sense, why]
+  const RAIL = {
+    G: {
+      wire: ['mute', 'odd', L('You shorted the signal straight to ground – nothing is left. Try a resistor or a capacitor here instead.', 'Du hast das Signal direkt auf Masse gelegt – da bleibt nichts übrig. Probier hier lieber einen Widerstand oder Kondensator.')],
+      res: ['dull', 'ok', OK], cap: ['muffle', 'ok', OK], diode: ['rectify', 'ok', OK], ldr: ['dull', 'ok', OK],
+    },
+    V: {
+      wire: ['slam', 'danger', L('+12 V straight into the signal: the op-amp is pinned to the rail. Brutal – on a real board this can kill the chip.', '+12 V direkt ins Signal: der OpAmp klebt an der Versorgung. Brutal – auf einer echten Platine kann das den Chip killen.')],
+      res: ['bias', 'ok', OK],
+      cap: ['thump', 'odd', L('A capacitor from +12 V only lets the switch-on click through: a thump on every hit, otherwise nothing.', 'Ein Kondensator von +12 V lässt nur den Einschalt-Knacks durch: ein Plopp bei jedem Schlag, sonst nichts.')],
+      diode: ['clipone', 'ok', OK], ldr: ['bias', 'ok', OK],
+    },
+    VG: {
+      wire: ['dead', 'danger', L('Dead short from +12 V to ground! In real life: hot traces, a dead regulator and that smell. Pull the wire now.', 'Kurzschluss von +12 V nach Masse! Im echten Leben: heiße Leiterbahnen, ein toter Spannungsregler und dieser Geruch. Zieh den Draht sofort.')],
+      res: ['sag', 'odd', L('A resistor across the power rails just burns current. The supply sags a little – that’s all.', 'Ein Widerstand quer über die Versorgung verheizt nur Strom. Die Spannung sackt etwas ab – mehr passiert nicht.')],
+      cap: ['clean', 'odd', L('That’s a decoupling capacitor – it only makes the supply cleaner. The hum gets a bit lower, the sound stays the same.', 'Das ist ein Abblockkondensator – er macht die Versorgung nur sauberer. Das Brummen wird etwas leiser, der Klang bleibt gleich.')],
+      diode: ['dead', 'danger', L('A diode forward across the rails is a short circuit with extra steps. Smoke incoming.', 'Eine Diode in Durchlassrichtung über die Versorgung ist ein Kurzschluss mit Umweg. Gleich raucht’s.')],
+      ldr: ['sag', 'odd', L('A photocell across the rails: shine the lamp on it and the supply sags. Pointless – but it works.', 'Ein Fotowiderstand über der Versorgung: Lampe drauf und die Spannung sackt ab. Sinnlos – aber es geht.')],
+    },
+  };
+  // every kit has its own secret map of which connection does what
+  function bendEffect(kitId, a, b, type) {
+    type = BEND_TYPES.includes(type) ? type : 'wire';
+    const roles = bendRoles(kitId), ra = roles[a], rb = roles[b];
+    const key = Math.min(a, b) + '-' + Math.max(a, b);
+    const base = { key, type, a, b };
+    if (ra === 's' && rb === 's') {
+      const idx = pairIndex(a, b, roles), order = shuffled(BEND_FX, 'bends|' + kitId);
+      const amount = 0.45 + (h32(kitId + 'amt' + idx) % 100) / 180;
+      return Object.assign(base, { fx: order[idx], amount, cls: 'sig', sense: 'ok', why: OK });
+    }
+    const cls = (ra === 's' || rb === 's') ? (ra === 's' ? rb : ra) : 'VG';
+    const [fx, sense, why] = RAIL[cls][type];
+    return Object.assign(base, { fx, amount: 0.7, cls, sense, why });
+  }
+  function isModded(board) {
+    if (!board) return false;
+    const u = board.ug || {};
+    return !!((board.mods && Object.keys(board.mods).length) || (board.bends && board.bends.length) || (u.volt != null && u.volt !== 12) || Object.keys(u.heat || {}).length || Object.keys(u.burnt || {}).length);
+  }
 
   function analyze(k, board) {
     const h = helpers(k, board);
@@ -121,7 +180,19 @@
     d.issues = d.issues || [];
     d.mods = [];
     if (board.mods && k.MODS) for (const m of k.MODS) if (board.mods[m.id] != null) { const v = Math.min(1, Math.max(0, +board.mods[m.id])); if (m.apply) m.apply(d, v, h); d.mods.push({ id: m.id, v }); }
-    d.bends = (board.bends || []).filter(p => Array.isArray(p) && p[0] !== p[1]).map(p => bendEffect(k.id, p[0], p[1]));
+    d.bends = (board.bends || []).filter(p => Array.isArray(p) && p[0] !== p[1] && p[0] < BEND_POINTS && p[1] < BEND_POINTS).map(p => bendEffect(k.id, p[0], p[1], p[2]));
+    // the rest of the underground: supply voltage, hot chips, shorts, a clean supply
+    const u = board.ug || {};
+    const volt = u.volt == null ? 12 : Math.min(18, Math.max(5, +u.volt));
+    d.volt = volt;
+    if (volt < 9) d.bends.push({ fx: 'starve', amount: Math.min(1, (9 - volt) / 3.5), type: 'volt', key: 'volt' });
+    if (volt < 6.5) d.bends.push({ fx: 'stutter', amount: 0.4, type: 'volt', key: 'volt2' });
+    d.voltGain = Math.min(1.25, Math.max(0.55, volt / 12));
+    const hotChip = Object.entries(u.heat || {}).some(([r, h]) => h > 0.6 && k.BY_REF[r] && k.BY_REF[r].kind.startsWith('dip'));
+    if (hotChip) d.bends.push({ fx: 'crush', amount: 0.6, type: 'heat', key: 'heat' });
+    if (d.bends.some(b => b.fx === 'clean')) d.hum = false;
+    d.dead = d.bends.some(b => b.fx === 'dead');
+    d.lamp = u.lamp == null ? 0.5 : +u.lamp;
     return d;
   }
   // common power / trigger block used by every kit (refs J3, C5, C6, R6, D4, J1, C1, R1)
@@ -157,7 +228,7 @@
     ]);
   }
 
-  const api = { BEND_FX, BEND_POINTS, bendEffect, pairIndex, isModded, newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
+  const api = { BEND_FX, BEND_TYPES, BEND_POINTS, bendEffect, bendRoles, pairIndex, isModded, newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { circuit: api });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,7 +1,7 @@
 // D1Y – the app: kits, modes BUILD / TEST / SCHOOL / RACK, audio, scope, interaction.
 (function () {
   'use strict';
-  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, engage: E, midi: MI, i18n } = window.D1Y;
+  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, engage: E, midi: MI, chaos: CH, i18n } = window.D1Y;
   const { t, tr } = i18n;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -39,6 +39,7 @@
   st.daily = load('daily', null) || E.newStreak();
   st.stats = load('stats', {});
   st.dailyOn = null;
+  st.ugStress = {}; st.ugTool = 'wire'; st.ugHand = null; st.ugSel = null;
   if (!st.rack || !Array.isArray(st.rack.lanes)) {
     const four = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], back = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], off = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0], fm = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0];
     st.rack = { bpm: 122, vol: 0.8, lane: 0, lanes: [four, back, off, fm].map(a => a.map(Boolean)), cables: [], colN: 0, borrowed: {}, boards: {} };
@@ -74,7 +75,7 @@
   const take = () => Math.floor(Math.random() * 1e9); // every hit is a new take
 
   // ---------- helpers ----------
-  function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
+  function toast(msg, ms) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), ms || 2600); }
   const dailyActive = () => st.dailyOn && st.mode === 'test' && st.kit === st.dailyOn.kit;
   function taskKey() { return dailyActive() ? 'daily:' + st.dailyOn.day : st.kit + ':' + (st.tasks[st.kit] || ''); }
   function curBoard() { return st.mode === 'test' && (dailyActive() || st.tasks[st.kit]) ? st.taskBoards[taskKey()] : build().board; }
@@ -136,7 +137,7 @@
       clickable = p => p.step === build().step && !b.parts[p.ref].placed;
     } else clickable = p => !b.parts[p.ref].placed && st.mode === 'test';
     const probe = st.mode === 'test' ? st.probe : (d.reach === 'jack' ? null : d.reach);
-    return { d, highlight: hl, selected: UG() ? null : st.selected || st.trayPick, clickable, probe, noDefs: true, underground: UG() && build().done };
+    return { d, highlight: hl, selected: UG() ? st.ugSel : st.selected || st.trayPick, clickable, probe, noDefs: true, underground: UG() && build().done };
   }
   function renderBoard() {
     const svg = $('board');
@@ -189,6 +190,16 @@
       const bw = e.target.closest('.bendwire');
       if (bw) { build().board.bends.splice(+bw.dataset.wire, 1); afterUgChange(); return; }
       const bp = e.target.closest('.bend');
+      const fp = e.target.closest('.fp');
+      if (fp && st.ugHand && !bp) { ugHeat(fp.dataset.ref); return; }
+      if (fp && !bp) {
+        const ref = fp.dataset.ref, p = K().BY_REF[ref], b = build().board;
+        if (p.kind === 'pot' && b.parts[ref].placed && !(b.ug && b.ug.burnt && b.ug.burnt[ref])) {
+          potDrag = { ref, y: e.clientY, v: b.pots[ref], moved: false }; $('board').setPointerCapture(e.pointerId); return;
+        }
+        if (p.kind === 'toggle' && b.parts[ref].placed) { b.pots[ref] = b.pots[ref] ? 0 : 1; saveBuilds(); renderBoard(); trigger(); return; }
+        st.ugSel = st.ugSel === ref ? null : ref; renderBoard(); renderUndergroundSide(); return;
+      }
       if (bp) {
         const sp = A.modSpots(K()).bends[+bp.dataset.bend];
         bendDrag = { from: +bp.dataset.bend, x: sp.x, y: sp.y };
@@ -241,11 +252,17 @@
         const a = bd.from, b = +g.dataset.bend, bends = build().board.bends || (build().board.bends = []);
         const i = bends.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
         if (i >= 0) bends.splice(i, 1); else {
-          bends.push([a, b]);
-          const fx = C.bendEffect(st.kit, a, b);
+          const type = st.ugTool || 'wire';
+          bends.push([a, b, type]);
+          const fx = C.bendEffect(st.kit, a, b, type);
           const f = st.found[st.kit] || (st.found[st.kit] = {});
-          const isNew = !f[fx.key]; f[fx.key] = fx.fx; save('found', st.found);
-          toast(`B${Math.min(a, b) + 1}–B${Math.max(a, b) + 1}: ${tr(BEND_NAMES[fx.fx])}${isNew ? ' ★' : ''}`);
+          const fk = fx.key + (type === 'wire' ? '' : '|' + type);
+          const isNew = !f[fk]; f[fk] = fx.fx; save('found', st.found);
+          chaosDid('bend:' + fx.fx + ':' + type);
+          const head = `B${Math.min(a, b) + 1}–B${Math.max(a, b) + 1} · ${tr(TYPE_NAMES[type])}: `;
+          if (fx.sense === 'ok') toast(head + tr(BEND_NAMES[fx.fx]) + (isNew ? ' ★' : ''));
+          else toast((fx.sense === 'danger' ? '🔥 ' : '⚠ ') + head + tr(fx.why), 5200);
+          if (fx.fx === 'dead') { const sp = A.modSpots(K()).bends; smoke($('board'), sp[a]); smoke($('board'), sp[b]); }
         }
         afterUgChange();
       }
@@ -253,7 +270,7 @@
     }
     if (!potDrag) return;
     const ref = potDrag.ref, moved = potDrag.moved; potDrag = null;
-    if (!moved) { st.selected = st.selected === ref ? null : ref; renderBoard(); }
+    if (!moved) { if (UG()) { st.ugSel = st.ugSel === ref ? null : ref; renderUndergroundSide(); } else st.selected = st.selected === ref ? null : ref; renderBoard(); }
     if (st.mode === 'build') { saveBuilds(); renderBuildSide(); } else if (UG()) { saveBuilds(); } else afterTestChange(true);
     if (moved) trigger();
   }
@@ -370,6 +387,21 @@
     short: { en: 'Dead short – just a pop. Pull it!', de: 'Kurzschluss – nur ein Plopp. Zieh ihn raus!' },
     warp: { en: 'Pitch warp – the timing gets drunk', de: 'Pitch-Warp – das Timing wird betrunken' },
     swell: { en: 'Reverse swell – it breathes in', de: 'Rückwärts – es atmet ein statt aus' },
+    mute: { en: 'Choked – the signal goes to ground', de: 'Abgewürgt – das Signal geht auf Masse' },
+    dull: { en: 'Darker and quieter – a load to ground', de: 'Dunkler und leiser – eine Last gegen Masse' },
+    muffle: { en: 'Muffled – a cap to ground eats the top', de: 'Dumpf – ein Kondensator auf Masse frisst die Höhen' },
+    rectify: { en: 'Rectified fuzz – half the wave is gone', de: 'Gleichgerichteter Fuzz – die halbe Welle ist weg' },
+    slam: { en: 'Slammed into the rail – square and brutal', de: 'An die Versorgung geknallt – eckig und brutal' },
+    bias: { en: 'Bias shift – lopsided overdrive', de: 'Arbeitspunkt verschoben – schiefe Verzerrung' },
+    thump: { en: 'Thump – only the click comes through', de: 'Plopp – nur der Knacks kommt durch' },
+    clipone: { en: 'One-sided clipping – the top gets flattened', de: 'Einseitiges Clipping – oben wird plattgedrückt' },
+    sag: { en: 'Supply sag – it runs out of breath', de: 'Spannung sackt ab – ihm geht die Luft aus' },
+    clean: { en: 'Decoupling – a cleaner supply, less hum', de: 'Abblocken – sauberere Versorgung, weniger Brummen' },
+    dead: { en: 'Dead short – silence and smoke', de: 'Kurzschluss – Stille und Rauch' },
+  };
+  const TYPE_NAMES = {
+    wire: { en: 'Wire', de: 'Draht' }, res: { en: '10k resistor', de: '10k-Widerstand' }, cap: { en: '100n capacitor', de: '100n-Kondensator' },
+    diode: { en: 'Diode', de: 'Diode' }, ldr: { en: 'Photocell', de: 'Fotowiderstand' },
   };
   function toggleMod(id) {
     const b = build().board; b.mods = b.mods || {};
@@ -381,8 +413,32 @@
     const k = K(), B = build();
     let h = `<h2>${t('underground')} · ${k.name}</h2>`;
     if (!B.done) { $('side').innerHTML = h + `<div class="note bad">${esc(t('ugLocked'))}</div><div class="row"><button class="btn primary" data-go="build">${t('build')} →</button></div>`; return; }
-    const b = B.board, mods = b.mods || {};
-    h += `<p style="font-size:14px">${esc(t('ugIntro'))}</p><h2>${t('mods')}</h2>`;
+    const b = B.board, mods = b.mods || {}, u = b.ug || {};
+    const warn = CH.sanity(k, b);
+    st.ugWarnKey = warn.map(w => w.key).join('|');
+    // sanity check
+    h += `<div class="sanity ${warn.some(w => w.level === 'danger') ? 'danger' : warn.length ? 'odd' : 'ok'}"><div class="sh"><b>${t('sanity')}</b><span>${warn.length ? warn.length + ' ' + t('issues') : '✓'}</span></div>`;
+    h += warn.length ? warn.map(w => `<p class="w ${w.level}">${w.level === 'danger' ? '🔥' : '⚠'} ${esc(tr(w.text))}${w.burn ? ` <i>${t('hitsLeft').replace('{n}', Math.max(0, w.burn - (st.ugStress[w.key] || 0)))}</i>` : ''}</p>`).join('') : `<p class="w">${esc(t('allSane'))}</p>`;
+    h += '</div>';
+    // selected part
+    if (st.ugSel) h += ugInspector(st.ugSel, warn);
+    // tools
+    h += `<h2>${t('ugTools')}</h2><p class="hint">${esc(t('ugToolsHelp'))}</p><div class="ugtools">${C.BEND_TYPES.map(ty => `<button class="ugt ${(st.ugTool || 'wire') === ty ? 'on' : ''}" data-ugtool="${ty}">${ugIcon(ty)}<span>${esc(tr(TYPE_NAMES[ty]))}</span></button>`).join('')}</div>`;
+    h += `<div class="ugtools two"><button class="ugt ${st.ugHand === 'heat' ? 'on' : ''}" data-ughand="heat">${ugIcon('heat')}<span>${t('heatGun')}</span></button><button class="ugt ${st.ugHand === 'freeze' ? 'on' : ''}" data-ughand="freeze">${ugIcon('freeze')}<span>${t('freeze')}</span></button></div>`;
+    if (st.ugHand) h += `<p class="hint amber">${esc(t(st.ugHand === 'heat' ? 'heatHelp' : 'freezeHelp'))}</p>`;
+    const volt = u.volt == null ? 12 : u.volt;
+    h += `<label class="slider volt">${t('supply')} <b id="voltVal" class="${volt >= 17 ? 'bad' : volt > 15 || volt < 6.5 ? 'odd' : ''}">${volt} V</b><input type="range" min="${CH.VOLT.min}" max="${CH.VOLT.max}" step="0.5" value="${volt}" data-ugvolt="1"></label>`;
+    if ((b.bends || []).some(p => p[2] === 'ldr')) h += `<label class="slider">💡 ${t('lamp')} <input type="range" min="0" max="1" step="0.01" value="${u.lamp == null ? 0.5 : u.lamp}" data-uglamp="1"></label>`;
+    h += `<div class="row"><button class="btn small primary" id="ugSurprise">🎲 ${t('surprise')}</button><button class="btn small" id="ugReset">${t('ugReset')}</button></div>`;
+    // bends
+    const f = st.found[k.id] || {};
+    h += `<h2 style="margin-top:14px">${t('bends')} · ${Object.keys(f).length} ${t('found')}</h2><p style="font-size:14px;color:var(--muted)">${esc(t('bendHelp'))}</p>`;
+    (b.bends || []).forEach((p, i) => {
+      const fx = C.bendEffect(k.id, p[0], p[1], p[2]);
+      h += `<div class="note ${fx.sense === 'danger' ? 'bad' : fx.sense === 'odd' ? 'oddn' : ''}"><b>B${Math.min(p[0], p[1]) + 1}–B${Math.max(p[0], p[1]) + 1}</b> <small>${esc(tr(TYPE_NAMES[fx.type]))}</small> ${esc(tr(BEND_NAMES[fx.fx]))} <button class="btn small" data-unbend="${i}" style="float:right">✕</button></div>`;
+    });
+    // mods
+    h += `<h2 style="margin-top:14px">${t('mods')}</h2>`;
     for (const m of k.MODS) {
       const on = mods[m.id] != null;
       h += `<div class="insp ugmod ${on ? 'on' : ''}"><div class="row" style="justify-content:space-between;margin:0"><b style="font-size:16px">${esc(tr(m.title))}</b><button class="btn small ${on ? '' : 'primary'}" data-togglemod="${m.id}">${on ? t('uninstall') : t('install')}</button></div>`;
@@ -391,12 +447,95 @@
       if (on && m.kind === 'trim') h += `<label class="slider">${t('amount')} <input type="range" min="0" max="1" step="0.01" value="${mods[m.id]}" data-modval="${m.id}"></label>`;
       h += '</div>';
     }
-    const f = st.found[k.id] || {};
-    h += `<h2 style="margin-top:14px">${t('bends')} · ${Object.keys(f).length}/10 ${t('found')}</h2><p style="font-size:14px;color:var(--muted)">${esc(t('bendHelp'))}</p>`;
-    (b.bends || []).forEach((p, i) => { const fx = C.bendEffect(k.id, p[0], p[1]); h += `<div class="note"><b>B${Math.min(...p) + 1}–B${Math.max(...p) + 1}</b> ${esc(tr(BEND_NAMES[fx.fx]))} <button class="btn small" data-unbend="${i}" style="float:right">✕</button></div>`; });
-    const known = Object.entries(f).filter(([key]) => !(b.bends || []).some(p => Math.min(...p) + '-' + Math.max(...p) === key));
-    if (known.length) h += `<p style="font-size:13px;color:var(--muted)">${known.map(([key, fx]) => `B${key.replace('-', '–B').replace(/(\d+)/g, n => +n + 1)}: ${esc(tr(BEND_NAMES[fx]).split(' – ')[0])}`).join(' · ')}</p>`;
+    h += `<p style="font-size:13px;color:var(--muted)">${esc(t('ugIntro'))}</p>`;
+    const keep = $('side').scrollTop;
     $('side').innerHTML = h;
+    $('side').scrollTop = keep;
+  }
+  function ugIcon(kind) {
+    const I = {
+      wire: '<path d="M3 16 C 8 2, 16 22, 21 8" stroke="#e8c547" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+      res: '<path d="M2 12h4M18 12h4" stroke="#aab" stroke-width="1.6"/><rect x="6" y="8.5" width="12" height="7" rx="3" fill="#d9c49a"/><rect x="8.5" y="8.5" width="1.4" height="7" fill="#7a3"/><rect x="11.5" y="8.5" width="1.4" height="7" fill="#222"/><rect x="14.5" y="8.5" width="1.4" height="7" fill="#c62"/>',
+      cap: '<path d="M2 12h5M17 12h5" stroke="#aab" stroke-width="1.6"/><ellipse cx="12" cy="12" rx="6" ry="5.5" fill="#c9762f"/>',
+      diode: '<path d="M2 12h4M18 12h4" stroke="#aab" stroke-width="1.6"/><rect x="6" y="9" width="12" height="6" rx="2" fill="#c55a3a" opacity=".85"/><rect x="14" y="9" width="2" height="6" fill="#111"/>',
+      ldr: '<circle cx="12" cy="12" r="7" fill="#e6c58a"/><path d="M8 9h7v2h-7v2h7v2h-7" fill="none" stroke="#b3261e" stroke-width="1.2"/>',
+      heat: '<path d="M4 15h9l3-3h5v5h-5l-3-2" fill="#c7612a"/><path d="M5 15v5h4v-5" fill="#333"/><path d="M21 9c1-2 0-3-1-4M18 8c1-2 0-3-1-4" stroke="#ff8a3d" stroke-width="1.4" fill="none"/>',
+      freeze: '<rect x="8" y="7" width="8" height="14" rx="2" fill="#6fb6e8"/><rect x="10" y="3" width="4" height="4" fill="#ddd"/><path d="M18 5l3-2M18 7h4M18 9l3 2" stroke="#e8f6ff" stroke-width="1.2"/>',
+    };
+    return `<svg viewBox="0 0 24 24" width="24" height="24">${I[kind] || ''}</svg>`;
+  }
+  function ugInspector(ref, warn) {
+    const k = K(), b = build().board, p = k.BY_REF[ref], ps = b.parts[ref], u = b.ug || {};
+    const burnt = !!(u.burnt && u.burnt[ref]);
+    let h = `<div class="insp ugsel"><div class="ttl">${icon(p.kind, ps.value)}<div><b>${p.ref}</b><span>${esc(tr(LS.KINDS[p.kind]))}${p.label ? ' · ' + esc(p.label) : ''}</span></div><button class="btn small" id="ugSelClose" style="margin-left:auto">✕</button></div>`;
+    h += `<p style="margin:6px 0;font-size:13px;color:var(--muted)">${esc(tr(LS.role(k, ref)))}</p>`;
+    if (burnt) h += `<p class="warn">🔥 ${t('isBurnt')}</p><div class="row"><button class="btn small primary" id="ugReplace">${t('replace')}</button></div>`;
+    else if (ps.placed) {
+      if (p.value != null && ['res', 'film', 'cer', 'elec', 'pot'].includes(p.kind)) {
+        h += `<div class="row ugval"><input id="ugVal" value="${esc(ps.value)}" spellcheck="false"><button class="btn small" id="ugValSet">${t('set')}</button></div>`;
+        h += `<div class="row ugmul">${[['0.01', '÷100'], ['0.1', '÷10'], ['10', '×10'], ['100', '×100']].map(([m, l]) => `<button class="btn small" data-ugmul="${m}">${l}</button>`).join('')}<button class="btn small" id="ugStock">${t('stock')} ${esc(p.value)}</button></div>`;
+      }
+      h += '<div class="row">';
+      if (p.pol) h += `<button class="btn small" id="ugFlip">${ps.flipped ? t('flipBack') : t('flipIt')}</button>`;
+      h += `<button class="btn small" id="ugPull">${t('pullOut')}</button></div>`;
+    } else h += `<div class="row"><button class="btn small primary" id="ugSolder">${t('solderBack')}</button></div>`;
+    const mine = warn.filter(w => w.ref === ref);
+    if (mine.length) h += mine.map(w => `<p class="w ${w.level}">${w.level === 'danger' ? '🔥' : '⚠'} ${esc(tr(w.text))}</p>`).join('');
+    return h + '</div>';
+  }
+  function ugBoard() { const b = build().board; b.ug = b.ug || {}; return b; }
+  function chaosDid(key) {
+    const set = st.stats.chaosSet || (st.stats.chaosSet = []);
+    if (!set.includes(key)) { set.push(key); save('stats', st.stats); }
+  }
+  function ugHeat(ref) {
+    const b = ugBoard(), p = K().BY_REF[ref];
+    if (!b.parts[ref].placed) return;
+    const heat = b.ug.heat || (b.ug.heat = {});
+    const dir = st.ugHand === 'heat' ? 1 : -1;
+    heat[ref] = Math.max(-1, Math.min(1, (heat[ref] || 0) + dir * 0.45));
+    chaosDid(st.ugHand + ':' + p.kind);
+    if (heat[ref] > 0.75 && p.kind === 'elec' && !(b.ug.dry && b.ug.dry[ref])) {
+      (b.ug.dry || (b.ug.dry = {}))[ref] = true;
+      toast('🔥 ' + t('driedOut').replace('{r}', ref), 4200); smoke($('board'), p);
+    } else toast(`${st.ugHand === 'heat' ? '🔥' : '❄'} ${ref}: ${t(st.ugHand === 'heat' ? 'heated' : 'frozen')}`);
+    coolStart();
+    saveBuilds(); renderBoard(); renderUndergroundSide(); trigger();
+  }
+  let coolT = null;
+  function coolStart() {
+    if (coolT) return;
+    coolT = setInterval(() => {
+      let any = false;
+      for (const id of Object.keys(st.builds)) {
+        const u = st.builds[id].board.ug; if (!u || !u.heat) continue;
+        for (const r of Object.keys(u.heat)) { u.heat[r] *= 0.88; if (Math.abs(u.heat[r]) < 0.05) delete u.heat[r]; else any = true; }
+      }
+      if (UG()) { renderBoard(); const w = CH.sanity(K(), build().board).map(x => x.key).join('|'); if (w !== st.ugWarnKey && !(document.activeElement && document.activeElement.id === 'ugVal')) renderUndergroundSide(); }
+      if (!any) { clearInterval(coolT); coolT = null; saveBuilds(); }
+    }, 900);
+  }
+  // dangerous states take their toll on every hit
+  function ugStress() {
+    const k = K(), b = ugBoard();
+    const warn = CH.sanity(k, b);
+    let burnt = null;
+    for (const w of warn) {
+      if (w.bend && w.level === 'danger') { const sp = A.modSpots(k).bends; for (const p of b.bends || []) { const i = C.bendEffect(k.id, p[0], p[1], p[2]); if (i.fx === 'dead') { smoke($('board'), sp[p[0]]); } } }
+      if (!w.burn) continue;
+      st.ugStress[w.key] = (st.ugStress[w.key] || 0) + 1;
+      if (st.ugStress[w.key] >= w.burn) {
+        const ref = w.ref || (k.PARTS.find(p => p.kind.startsWith('dip')) || {}).ref;
+        if (!ref) continue;
+        (b.ug.burnt || (b.ug.burnt = {}))[ref] = true;
+        delete st.ugStress[w.key];
+        burnt = ref;
+        smoke($('board'), k.BY_REF[ref]); setTimeout(() => smoke($('board'), k.BY_REF[ref]), 350);
+        st.stats.smoke = (st.stats.smoke || 0) + 1; save('stats', st.stats);
+      }
+    }
+    if (burnt) { toast('💥 ' + t('burntNow').replace('{r}', burnt), 4200); saveBuilds(); renderBoard(); }
+    if (burnt || warn.some(w => w.burn)) renderUndergroundSide();
   }
 
   // ---------- TEST mode ----------
@@ -458,6 +597,7 @@
     if (node === 'none') { drawScope(null); setMeasure(''); toast(t('probeNone')); return; }
     const wave = S.renderHit(k, d, node, { hitSeed: take() });
     play(wave);
+    if (UG() && build().done) setTimeout(ugStress, 60);
     drawScope(wave, scopeSpan(k, d, node));
     setMeasure(measureText(k, d, node, wave));
   }
@@ -892,6 +1032,8 @@
     disk: 'M5 4h12l3 3v13H5z M8 4v5h8V4 M8 20v-6h9v6', tape: 'M3 6h18v12H3z M8 12a2 2 0 1 0 .1 0 M16 12a2 2 0 1 0 .1 0 M8 10h8 M6 18l2-3h8l2 3',
     sun: 'M12 8a4 4 0 1 0 .1 0z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',
     flame: 'M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 3-6 .3 2 1 2.6 2 3 .3-3 0-5 0-8z',
+    smoke: 'M7 20c-3-2-2-6 1-6-1-3 3-6 6-4 2-3 7-1 6 3 3 1 2 6-1 7z M10 9c0-2 1-3 0-5 M14 8c1-2 0-3 1-5',
+    flask: 'M9 3h6 M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3 M7 15h10',
     flame2: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 .3 2 1 3 2 3.4.3-3.4 0-5.4 1-8.4z M12 14c.5 1.5 2 2 2 3.5a2 2 0 0 1-4 0c0-1 1-2 2-3.5z',
   };
   function badgeSvg(icon, got) {
@@ -933,6 +1075,19 @@
     window.D1Y.lastRec = { seconds: len, hits: ev.length, bytes: blob.size };
     toast('● ' + t('recSaved'));
     if (st.mode === 'rack') renderRackSide();
+  }
+
+  function ugSetValue(txt) {
+    const ref = st.ugSel; if (!ref) return;
+    const raw = String(txt).trim().replace(/[ΩFf]$/, '').replace(',', '.');
+    const v = C.parseValue(raw);
+    if (!(v > 0) || !isFinite(v)) { toast(t('badValue')); return; }
+    const p = K().BY_REF[ref];
+    const lim = p.kind === 'res' || p.kind === 'pot' ? [0.1, 1e9] : [1e-13, 10];
+    if (v < lim[0] || v > lim[1]) { toast(t('outOfWorld')); return; }
+    ugBoard().parts[ref].value = raw;
+    chaosDid('value:' + p.kind + (v > C.parseValue(p.value) ? '+' : '-'));
+    afterUgChange();
   }
 
   // ---------- MIDI + CV ----------
@@ -1133,7 +1288,7 @@
 
   // ---------- events ----------
   function setMode(m) {
-    st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null;
+    st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null; st.ugSel = null; st.ugHand = null; $('board').classList.remove('tool');
     if (m !== 'rack' && rk.timer) rackRun(false);
     if (m !== 'rack') { st.learnCC = false; rk.learnKnob = null; }
     render();
@@ -1141,7 +1296,7 @@
   }
   function setKit(id) {
     if (!C.kit(id)) return;
-    st.kit = id; save('kit', id); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null;
+    st.kit = id; save('kit', id); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null; st.ugSel = null; st.ugStress = {};
     if (!['build', 'test', 'underground'].includes(st.mode)) st.mode = 'build';
     render(); drawScope(null); setMeasure('');
   }
@@ -1174,6 +1329,26 @@
     if (el.id === 'nextQ') { st.q = null; renderSchool(); return; }
     if (el.id === 'resetSchool') { st.school = SC.newState(); st.q = null; save('school', st.school); renderSchool(); return; }
     const tm = el.closest('[data-togglemod]'); if (tm) { toggleMod(tm.dataset.togglemod); return; }
+    const ugt = el.closest('[data-ugtool]'); if (ugt) { st.ugTool = ugt.dataset.ugtool; st.ugHand = null; renderUndergroundSide(); return; }
+    const ugh = el.closest('[data-ughand]'); if (ugh) { st.ugHand = st.ugHand === ugh.dataset.ughand ? null : ugh.dataset.ughand; renderUndergroundSide(); $('board').classList.toggle('tool', !!st.ugHand); return; }
+    if (el.id === 'ugSelClose') { st.ugSel = null; renderBoard(); renderUndergroundSide(); return; }
+    if (el.id === 'ugSurprise') {
+      const b = ugBoard(), sb = CH.surprise(K(), b);
+      b.bends = sb.bends; b.ug.volt = sb.ug.volt; b.ug.heat = sb.ug.heat; chaosDid('surprise'); coolStart();
+      toast('🎲 ' + t('surprised')); afterUgChange(); return;
+    }
+    if (el.id === 'ugReset') { const b = ugBoard(); b.bends = []; b.ug = { burnt: b.ug.burnt, dry: b.ug.dry }; st.ugStress = {}; afterUgChange(); return; }
+    if (el.id === 'ugReplace' || el.id === 'ugSolder') {
+      const b = ugBoard(), r = st.ugSel; if (b.ug.burnt) delete b.ug.burnt[r]; if (b.ug.dry) delete b.ug.dry[r];
+      b.parts[r].placed = true; if (el.id === 'ugReplace') b.parts[r].flipped = false;
+      for (const key of Object.keys(st.ugStress)) if (key.endsWith(':' + r)) delete st.ugStress[key];
+      toast('🔧 ' + t(el.id === 'ugReplace' ? 'replaced' : 'solderedBack').replace('{r}', r)); afterUgChange(); return;
+    }
+    if (el.id === 'ugFlip') { const ps = ugBoard().parts[st.ugSel]; ps.flipped = !ps.flipped; if (ps.flipped) chaosDid('flip'); afterUgChange(); return; }
+    if (el.id === 'ugPull') { ugBoard().parts[st.ugSel].placed = false; chaosDid('pull'); afterUgChange(); return; }
+    if (el.id === 'ugStock') { ugBoard().parts[st.ugSel].value = K().BY_REF[st.ugSel].value; afterUgChange(); return; }
+    if (el.id === 'ugValSet') { ugSetValue($('ugVal').value); return; }
+    const um = el.closest('[data-ugmul]'); if (um) { const ps = ugBoard().parts[st.ugSel]; const v = C.parseValue(ps.value) * +um.dataset.ugmul; ugSetValue(C.fmtValue(v, '').trim()); return; }
     const ub = el.closest('[data-unbend]'); if (ub) { build().board.bends.splice(+ub.dataset.unbend, 1); afterUgChange(); return; }
     if (el.closest('#dailyBtn')) { startDaily(); return; }
     if (el.closest('#rankBtn')) { showRank(); return; }
@@ -1196,6 +1371,8 @@
   function confirmRestart() { try { return window.confirm(t('restartQ')); } catch (e) { return true; } }
   document.addEventListener('input', e => {
     if (e.target.dataset && e.target.dataset.modval) { build().board.mods[e.target.dataset.modval] = +e.target.value; renderBoard(); }
+    if (e.target.dataset && e.target.dataset.ugvolt) { const v = +e.target.value; ugBoard().ug.volt = v; const o = $('voltVal'); if (o) { o.textContent = v + ' V'; o.className = v >= 17 ? 'bad' : v > 15 || v < 6.5 ? 'odd' : ''; } }
+    if (e.target.dataset && e.target.dataset.uglamp) ugBoard().ug.lamp = +e.target.value;
   });
   $('presetFile').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1205,9 +1382,11 @@
   document.addEventListener('change', e => {
     if (e.target.dataset && e.target.dataset.mset) { setMidiOpt(e.target); return; }
     if (e.target.dataset && e.target.dataset.modval) { saveBuilds(); trigger(); return; }
+    if (e.target.dataset && (e.target.dataset.ugvolt || e.target.dataset.uglamp)) { const v = ugBoard().ug.volt; if (v < 9) chaosDid('volt-low'); if (v > 15) chaosDid('volt-high'); saveBuilds(); renderUndergroundSide(); trigger(); return; }
     if (e.target.id === 'valSel' && st.selected) { curBoard().parts[st.selected].value = e.target.value; changed(); trigger(); }
   });
   document.addEventListener('keydown', e => {
+    if (e.target.id === 'ugVal' && e.key === 'Enter') { ugSetValue(e.target.value); return; }
     if (e.target.matches && e.target.matches('input, select, textarea')) return;
     if (e.code === 'Space') { e.preventDefault(); if (st.mode === 'rack') runToggle(); else trigger(); }
     if (st.mode === 'school' && /^[1-4]$/.test(e.key)) answerQ(+e.key - 1);

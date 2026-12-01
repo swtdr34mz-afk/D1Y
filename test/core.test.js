@@ -11,6 +11,7 @@ const SC = require('../src/school.js');
 const T = require('../src/challenges.js');
 const E = require('../src/engage.js');
 const MI = require('../src/midi.js');
+const CH = require('../src/chaos.js');
 
 let n = 0;
 function t(name, fn) { fn(); n++; console.log('ok  ' + name); }
@@ -88,7 +89,8 @@ for (const k of KITS) {
     }
     // all mods + all ten bend wires at once: still finite, still limited
     const all = C.fullBoard(k); all.mods = {}; for (const m of k.MODS) all.mods[m.id] = 1;
-    all.bends = []; for (let a = 0; a < 5; a++) for (let c = a + 1; c < 5; c++) all.bends.push([a, c]);
+    const sig = C.bendRoles(k.id).map((r, i) => r === 's' ? i : -1).filter(i => i >= 0);
+    all.bends = []; for (let a = 0; a < 5; a++) for (let c = a + 1; c < 5; c++) all.bends.push([sig[a], sig[c]]);
     const da = C.analyze(k, all);
     assert.strictEqual(new Set(da.bends.map(x => x.fx)).size, 10, 'ten different bend effects');
     for (const x of S.renderHit(k, da, 'jack')) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1);
@@ -335,7 +337,7 @@ t('badges + rank', () => {
   const builds = {}; for (const k of KITS) builds[k.id] = { done: true, board: C.fullBoard(k) };
   const scores = {}; for (const k of KITS) for (const x of T.tasks(k.id)) scores[k.id + ':' + x.id] = 100;
   const found = { kick: {} }; for (let i = 0; i < 20; i++) found.kick['p' + i] = 'fold';
-  const full = E.facts({ builds, scores, found, school: { best: 5 }, stats: { modded: 1, presets: 2, recs: 1 }, daily: { best: 8, days: 30, streak: 8, last: '2026-12-01' } });
+  const full = E.facts({ builds, scores, found, school: { best: 5 }, stats: { modded: 1, presets: 2, recs: 1, smoke: 1, chaosSet: Array.from({ length: 14 }, (_, i) => 'c' + i) }, daily: { best: 8, days: 30, streak: 8, last: '2026-12-01' } });
   assert.strictEqual(E.earned(full).length, E.BADGES.length, 'everything earnable');
   assert.strictEqual(E.rank(full).level, E.RANKS.length, 'top rank reachable');
   const ids = E.BADGES.map(b => b.id); assert.strictEqual(new Set(ids).size, ids.length);
@@ -386,6 +388,79 @@ t('midi: clock follower steps every 6 ticks and reads the tempo', () => {
   assert.strictEqual(at[0], 0, 'first tick after start is step 1');
   assert.ok(Math.abs(f.bpm() - 128) < 0.5, 'bpm ' + f.bpm());
   f.stop(); assert.ok(!f.tick(t0 + 200 * ms));
+});
+
+t('underground: every connection of every kit, with every part, stays finite', () => {
+  for (const k of KITS) {
+    const roles = C.bendRoles(k.id);
+    assert.strictEqual(roles.filter(r => r === 'V').length, 1); assert.strictEqual(roles.filter(r => r === 'G').length, 1);
+    const seen = new Set();
+    for (let a = 0; a < C.BEND_POINTS; a++) for (let b = a + 1; b < C.BEND_POINTS; b++) for (const type of C.BEND_TYPES) {
+      const info = C.bendEffect(k.id, a, b, type);
+      assert.ok(info.fx && ['ok', 'odd', 'danger'].includes(info.sense), k.id + a + b + type);
+      if (info.sense !== 'ok') assert.ok(info.why && info.why.en && info.why.de, 'warning text ' + info.fx);
+      seen.add(info.fx);
+      if (type === 'wire' || type === 'diode' || type === 'ldr') {
+        const bd = C.fullBoard(k); bd.bends = [[a, b, type]]; bd.ug = { lamp: 0.9 };
+        const w = S.renderHit(k, C.analyze(k, bd), 'jack', { hitSeed: a * 7 + b });
+        for (const x of w) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1, `${k.id} B${a}-B${b} ${type}`);
+      }
+    }
+    assert.ok(seen.size >= 18, k.id + ' has lots of different results: ' + seen.size);
+    // a dead short is silent and flagged
+    const vg = [roles.indexOf('V'), roles.indexOf('G')];
+    const bd = C.fullBoard(k); bd.bends = [[vg[0], vg[1], 'wire']];
+    const d = C.analyze(k, bd);
+    assert.ok(d.dead);
+    assert.ok(S.peak(S.renderHit(k, d, 'jack', { clean: true })) < 0.01, 'short = silence');
+    assert.ok(CH.sanity(k, bd).some(w => w.level === 'danger'), 'short gets a warning');
+    // a decoupling cap across the rails makes sense of nothing – but kills the hum
+    bd.bends = [[vg[0], vg[1], 'cap']]; bd.parts.C5.placed = false;
+    assert.ok(!C.analyze(k, bd).hum && CH.sanity(k, bd).some(w => w.key.startsWith('bend:')));
+  }
+});
+
+t('underground: absurd part values, voltage, heat – never NaN, always warned', () => {
+  for (const k of KITS) {
+    for (const f of [1e-6, 1e-3, 1e3, 1e6]) {
+      const b = C.fullBoard(k);
+      for (const p of k.PARTS) if (['res', 'film', 'cer', 'elec'].includes(p.kind)) b.parts[p.ref].value = String(C.parseValue(p.value) * f);
+      const d = C.analyze(k, b);
+      const w = S.renderHit(k, d, d.reach === 'none' ? 'jack' : d.reach, { hitSeed: 3 });
+      assert.ok(w.length < 48000 * 4, k.id + ' length ' + w.length);
+      for (const x of w) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1, `${k.id} ×${f}`);
+      assert.ok(CH.sanity(k, b).length > 0, k.id + ' warns about ×' + f);
+    }
+    for (const volt of [5, 6, 9, 15, 18]) {
+      const b = C.fullBoard(k); b.ug = { volt };
+      const w = S.renderHit(k, C.analyze(k, b), 'jack', { hitSeed: volt });
+      for (const x of w) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1, k.id + ' ' + volt + 'V');
+      const warn = CH.sanity(k, b);
+      if (volt >= 17) assert.ok(warn.some(x => x.level === 'danger' && x.burn), 'overvolt burns');
+      if (volt === 12) assert.strictEqual(warn.length, 0);
+    }
+    const fresh = C.fullBoard(k);
+    assert.deepStrictEqual(CH.sanity(k, fresh), [], k.id + ' a stock board is sane');
+    // a flipped electrolytic and a flipped chip are dangerous, a burnt chip is silent
+    const b = C.fullBoard(k); b.parts.C5.flipped = true;
+    assert.ok(CH.sanity(k, b).some(x => x.ref === 'C5' && x.burn));
+    const chip = k.PARTS.find(p => p.kind.startsWith('dip'));
+    if (chip) {
+      const c = C.fullBoard(k); c.ug = { burnt: { [chip.ref]: true } };
+      const d = C.analyze(k, c);
+      assert.ok(S.peak(S.renderHit(k, d, 'jack', { clean: true })) < 0.05 || !d.outJack || !d.complete || d.reach !== 'jack', k.id + ' burnt chip kills it');
+    }
+    // heat moves the sound
+    const r = k.PARTS.find(p => p.kind === 'res' && p.step > 2);
+    const hb = C.fullBoard(k); hb.ug = { heat: { [r.ref]: 1 } };
+    assert.ok(C.isModded(hb));
+    // surprise me never burns anything
+    for (let i = 0; i < 20; i++) {
+      const rr = S.DSP.rng(i + 1), sb = CH.surprise(k, C.fullBoard(k), () => (rr() + 1) / 2 * 0.999);
+      assert.ok(!CH.sanity(k, sb).some(x => x.burn), 'surprise is safe');
+      for (const x of S.renderHit(k, C.analyze(k, sb), 'jack', { hitSeed: i })) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1);
+    }
+  }
 });
 
 console.log(`\n${n} tests passed`);
