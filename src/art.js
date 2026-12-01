@@ -9,18 +9,26 @@
   const W = 1200, H = 700;
   const BOARD = { x: 40, y: 40, w: 1120, h: 620, r: 26 };
   const S = 1.18; // part scale on the board
+  let K = null; // the kit being drawn
+  function useKit(b) { K = C.kit((b && b.kit) || 'kick'); return K; }
 
   // ---------- seeded random ----------
   function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rnd(seed) { let s = hash(seed) || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 
   // ---------- pads per kind (local coordinates, before rotation) ----------
+  function dipPads(n) {
+    const o = {}, x0 = -(n - 1) * 7.5;
+    for (let i = 0; i < n; i++) { o[i + 1] = [x0 + i * 15, 23]; o[2 * n - i] = [x0 + i * 15, -23]; }
+    return o;
+  }
   const PADS = {
     res: { 1: [-36, 0], 2: [36, 0] },
     film: { 1: [-17, 0], 2: [17, 0] },
     cer: { 1: [-10, 0], 2: [10, 0] },
     elec: { 1: [-9, 0], 2: [9, 0] },
-    dip8: { 1: [-22.5, 23], 2: [-7.5, 23], 3: [7.5, 23], 4: [22.5, 23], 5: [22.5, -23], 6: [7.5, -23], 7: [-7.5, -23], 8: [-22.5, -23] },
+    dip8: dipPads(4), dip14: dipPads(7), dip16: dipPads(8),
+    toggle: { 1: [0, -15], 2: [0, 0], 3: [0, 15] },
     to92: { E: [-13, 0], B: [0, 0], C: [13, 0] },
     diode: { A: [-30, 0], K: [30, 0] },
     led: { A: [-7, 0], K: [7, 0] },
@@ -30,7 +38,7 @@
   };
   // footprint (silkscreen) size per kind
   const FOOT = {
-    res: [50, 17], film: [52, 24], cer: [30, 30], elec: [48, 48], dip8: [70, 38], to92: [34, 26],
+    res: [50, 17], film: [52, 24], cer: [30, 30], elec: [48, 48], dip8: [70, 38], dip14: [115, 38], dip16: [130, 38], to92: [34, 26], toggle: [40, 54],
     diode: [30, 12], led: [26, 26], pot: [62, 62], jack: [44, 52], header: [100, 48],
   };
 
@@ -39,8 +47,8 @@
     return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
   }
   function padPos(ref, pad) {
-    if (ref.startsWith('TP')) { const t = C.TESTPOINTS.find(x => x.ref === ref); return [t.x, t.y]; }
-    const p = C.BY_REF[ref]; const l = PADS[p.kind][pad];
+    if (ref.startsWith('TP')) { const t = K.TESTPOINTS.find(x => x.ref === ref); return [t.x, t.y]; }
+    const p = K.BY_REF[ref]; const l = PADS[p.kind][pad];
     const r = rot([l[0] * S, l[1] * S], p.rot); return [p.x + r[0], p.y + r[1]];
   }
 
@@ -105,7 +113,7 @@
       return `<path d="${d}" fill="none" stroke="#1c2024" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
         `<path d="${d}" fill="none" stroke="#2d3339" stroke-width="${w * 0.42}" stroke-linecap="round" stroke-linejoin="round" transform="translate(-.6 -.8)" opacity="${power ? .8 : .65}"/>`;
     };
-    for (const n of C.NETS) {
+    for (const n of K.NETS) {
       const pts = n.pads.map(p => { const [ref, pad] = p.includes('.') ? p.split('.') : [p, null]; return padPos(ref, pad); });
       s += draw(pts, n.power ? 9 : 5, n.power);
     }
@@ -120,13 +128,13 @@
   }
 
   function nearPart(x, y, m) {
-    for (const p of C.PARTS) {
+    for (const p of K.PARTS) {
       const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
       const w = (vertical ? f[1] : f[0]) / 2 + (p.kind === 'res' || p.kind === 'diode' ? 40 : 10) + m;
       const h = (vertical ? f[0] : f[1]) / 2 + m;
       if (Math.abs(x - p.x) < w && Math.abs(y - p.y) < h) return true;
     }
-    for (const t of C.TESTPOINTS) if (Math.hypot(x - t.x, y - t.y) < 30 + m) return true;
+    for (const t of K.TESTPOINTS) if (Math.hypot(x - t.x, y - t.y) < 30 + m) return true;
     if (y > 600 && x > 860) return true; // maker tag
     if (y < 110 && x > 680 && x < 1120) return true; // title
     return false;
@@ -160,8 +168,8 @@
 
   function silkscreen() {
     let s = '';
-    s += silkText(BOARD.x + 650, BOARD.y + 50, 'D1Y · KICK', 26, 'start', 'letter-spacing="4"');
-    s += silkText(BOARD.x + 650, BOARD.y + 74, 'BRIDGED-T DRUM VOICE · REV 1', 13, 'start', 'letter-spacing="2" fill-opacity=".7"');
+    s += silkText(BOARD.x + 650, BOARD.y + 50, 'D1Y · ' + K.name, 26, 'start', 'letter-spacing="4"');
+    s += silkText(BOARD.x + 650, BOARD.y + 74, K.sub + ' · REV 1', 13, 'start', 'letter-spacing="2" fill-opacity=".7"');
     s += silkText(BOARD.x + BOARD.w - 60, BOARD.y + BOARD.h - 24, 'SWTDR34MZ', 16, 'end', 'letter-spacing="3" fill-opacity=".8"');
     s += silkText(BOARD.x + BOARD.w - 60, BOARD.y + BOARD.h - 46, 'SWTD AUDIO · DIY', 11, 'end', 'letter-spacing="2" fill-opacity=".55"');
     // signal-flow arrows
@@ -172,7 +180,7 @@
 
   function testpoints(active) {
     let s = '';
-    for (const t of C.TESTPOINTS) {
+    for (const t of K.TESTPOINTS) {
       const on = active === t.node;
       s += `<g class="tp" data-tp="${t.node}" style="cursor:pointer">` +
         `<circle cx="${t.x}" cy="${t.y}" r="22" fill="transparent"/>` +
@@ -199,9 +207,11 @@
       s += `<circle r="${f[0] / 2}" ${silk}/>`;
       if (p.kind === 'elec') s += `<path d="M${f[0] / 2} 0 A${f[0] / 2} ${f[0] / 2} 0 0 1 ${-f[0] / 2 * 0} ${f[0] / 2}" fill="none"/><path d="M0 ${-f[0] / 2} A${f[0] / 2} ${f[0] / 2} 0 0 1 0 ${f[0] / 2} Z" fill="#ece6d6" fill-opacity=".22"/>` + silkText(-15, -10, '+', 13);
       if (p.kind === 'led') s += `<line x1="${f[0] / 2 - 4}" y1="-9" x2="${f[0] / 2 - 4}" y2="9" ${silk}/>`;
-    } else if (p.kind === 'dip8') {
+    } else if (p.kind === 'dip8' || p.kind === 'dip14' || p.kind === 'dip16') {
       s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" ${silk}/><path d="M${-f[0] / 2} -7 a7 7 0 0 1 0 14" ${silk}/>`;
-      s += `<circle cx="-22.5" cy="36" r="2.5" fill="#ece6d6" fill-opacity=".8"/>`;
+      s += `<circle cx="${padsL[1][0]}" cy="36" r="2.5" fill="#ece6d6" fill-opacity=".8"/>`;
+    } else if (p.kind === 'toggle') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" rx="3" ${silk}/><circle r="13" ${silk}/>`;
     } else if (p.kind === 'to92') {
       s += `<path d="M-17 4 A17 17 0 1 1 17 4 Z" ${silk}/>`;
     } else if (p.kind === 'pot') {
@@ -217,8 +227,8 @@
     // pads
     for (const k in padsL) {
       const [x, y] = padsL[k];
-      const sq = (p.kind === 'dip8' && k === '1') || (p.kind === 'elec' && k === '1') || (p.kind === 'header' && k === 'N');
-      const r = p.kind === 'header' || p.kind === 'dip8' || p.kind === 'to92' ? 5.4 : 6.2;
+      const sq = ((p.kind === 'dip8' || p.kind === 'dip14' || p.kind === 'dip16') && k === '1') || (p.kind === 'elec' && k === '1') || (p.kind === 'header' && k === 'N');
+      const r = p.kind === 'header' || p.kind.startsWith('dip') || p.kind === 'to92' || p.kind === 'toggle' ? 5.4 : 6.2;
       s += sq ? `<rect x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 2}" fill="url(#gGold)"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#gGold)"/>`;
       s += `<circle cx="${x}" cy="${y}" r="${r * 0.42}" fill="#060708"/>`;
     }
@@ -228,6 +238,7 @@
     s += silkText(lab[0], lab[1], p.ref, 15);
     if (p.kind === 'pot') s += silkText(p.x, p.y - 50, p.label, 18, 'middle', 'letter-spacing="2"');
     if (p.kind === 'jack') s += silkText(p.x, p.y - 42, p.label, 15, 'middle', 'letter-spacing="2"');
+    if (p.kind === 'toggle') s += silkText(p.x, p.y - 42, p.label, 15, 'middle', 'letter-spacing="1"');
     return s;
   }
 
@@ -236,7 +247,8 @@
     if (p.kind === 'pot') return [p.x - 50, p.y + 62];
     if (p.kind === 'jack') return [p.x, p.y + 52];
     if (p.kind === 'header') return [p.x, p.y - 36];
-    if (p.kind === 'dip8') return [p.x, p.y - 42];
+    if (p.kind.startsWith('dip')) return [p.x, p.y - 42];
+    if (p.kind === 'toggle') return [p.x, p.y + 50];
     if (vertical) return [p.x + (p.kind === 'diode' ? 0 : 26), p.kind === 'diode' ? p.y - 50 : p.y + 5];
     return [p.x, p.y - (f[1] / 2) - 8];
   }
@@ -259,12 +271,12 @@
   function part(p, st, extra, opts) {
     extra = extra || {};
     const r = rnd(p.ref + (st.value || ''));
-    const jitter = (r() - 0.5) * (p.kind === 'pot' || p.kind === 'jack' || p.kind === 'header' ? 0.6 : 3.2);
+    const jitter = (r() - 0.5) * (p.kind === 'pot' || p.kind === 'jack' || p.kind === 'header' || p.kind === 'toggle' ? 0.6 : p.kind.startsWith('dip') ? 1.4 : 3.2);
     const flip = st.flipped ? 180 : 0;
     const padsL = PADS[p.kind];
     let s = `<g class="pb"><g transform="translate(${p.x} ${p.y}) rotate(${p.rot}) scale(${opts && opts.icon ? 1 : S})">`;
     // solder joints on all pads
-    for (const k in padsL) { const [x, y] = padsL[k]; s += solder(x, y, p.kind === 'header' || p.kind === 'dip8' ? 5.2 : 6); }
+    for (const k in padsL) { const [x, y] = padsL[k]; s += solder(x, y, p.kind === 'header' || p.kind.startsWith('dip') || p.kind === 'toggle' ? 5.2 : 6); }
     s += `<g transform="rotate(${(jitter + flip).toFixed(2)})">`;
     s += drawBody(p, st, r, extra);
     s += '</g></g></g>';
@@ -320,27 +332,46 @@
         s += `<text x="${rr * .66}" y="4" font-family="Arial" font-weight="900" font-size="10" fill="#1a2238" text-anchor="middle">−</text>`;
         break;
       }
-      case 'dip8': {
-        // legs
-        for (let i = 0; i < 4; i++) {
-          const x = -22.5 + i * 15;
+      case 'dip8': case 'dip14': case 'dip16': {
+        const n = p.kind === 'dip8' ? 4 : p.kind === 'dip14' ? 7 : 8;
+        const w = n * 15 + 6, x0 = -(n - 1) * 7.5;
+        for (let i = 0; i < n; i++) {
+          const x = x0 + i * 15;
           s += `<rect x="${x - 3}" y="16" width="6" height="9" rx="1" fill="url(#gLead)"/><rect x="${x - 3}" y="-25" width="6" height="9" rx="1" fill="url(#gLead)"/>`;
         }
-        s += shadow(66, 34, 3, 5, 6);
-        s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="#17181a"/>`;
-        s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="url(#gChipSheen)"/>`;
-        s += `<path d="M-33 -6 a6 6 0 0 1 0 12" fill="#0a0a0b"/>`;
-        s += `<circle cx="-24" cy="9" r="2.4" fill="#0b0b0c"/>`;
-        s += `<text x="4" y="-1" font-family="Arial, sans-serif" font-weight="700" font-size="10.5" fill="#c9c9c4" text-anchor="middle" opacity=".85">TL072CP</text>`;
-        s += `<text x="4" y="11" font-family="Arial, sans-serif" font-size="7.5" fill="#b9b9b4" text-anchor="middle" opacity=".6">D1Y 2648</text>`;
-        if (extra.hot) s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="#ff4a1a" opacity=".22" filter="url(#fSoft)"/>`;
+        s += shadow(w, 34, 3, 5, 6);
+        s += `<rect x="${-w / 2}" y="-17" width="${w}" height="34" rx="2.5" fill="#17181a"/>`;
+        s += `<rect x="${-w / 2}" y="-17" width="${w}" height="34" rx="2.5" fill="url(#gChipSheen)"/>`;
+        s += `<path d="M${-w / 2} -6 a6 6 0 0 1 0 12" fill="#0a0a0b"/>`;
+        s += `<circle cx="${-w / 2 + 9}" cy="9" r="2.4" fill="#0b0b0c"/>`;
+        const name = { TL072: 'TL072CP', NE555: 'NE555P', '40106': 'CD40106BE', CD4015: 'CD4015BE', LM13700: 'LM13700N' }[st.value] || st.value;
+        s += `<text x="4" y="-1" font-family="Arial, sans-serif" font-weight="700" font-size="10.5" fill="#c9c9c4" text-anchor="middle" opacity=".85">${name}</text>`;
+        s += `<text x="4" y="11" font-family="Arial, sans-serif" font-size="7.5" fill="#b9b9b4" text-anchor="middle" opacity=".6">${['K1T 2648', 'MLY 2631', 'TX 2702', 'HG 2519'][Math.floor(r() * 4)]}</text>`;
+        if (extra.hot) s += `<rect x="${-w / 2}" y="-17" width="${w}" height="34" rx="2.5" fill="#ff4a1a" opacity=".22" filter="url(#fSoft)"/>`;
+        break;
+      }
+      case 'toggle': {
+        // PCB toggle seen from above: body, washer, hex nut, threaded bushing, chrome lever with ball tip
+        const up = extra.on ? -1 : 1;
+        s += shadow(34, 40, 3, 5, 7);
+        s += `<rect x="-17" y="-20" width="34" height="40" rx="3" fill="#1b2a44"/><rect x="-17" y="-20" width="34" height="40" rx="3" fill="url(#gBox)" opacity=".55"/>`;
+        s += `<circle r="16.5" fill="#8e959c"/><circle r="16.5" fill="none" stroke="#3a3f44" stroke-width="1"/>`;
+        s += `<polygon points="${hex(14.5)}" fill="url(#gNut)" transform="rotate(${(r() * 50).toFixed(1)})"/>`;
+        s += `<circle r="9.5" fill="url(#gKnurl)"/>`;
+        for (let i = 0; i < 4; i++) s += `<circle r="${5.5 + i * 1.1}" fill="none" stroke="#5d646b" stroke-width=".5" opacity=".7"/>`;
+        // lever (tilted towards up/down), with shadow on the opposite side
+        s += `<path d="M-3.4 0 L-2.6 ${up * 24} L2.6 ${up * 24} L3.4 0 Z" fill="#000" opacity=".45" filter="url(#fSoft)" transform="translate(5 ${up > 0 ? 9 : 4})"/>`;
+        s += `<defs><linearGradient id="lev${p.ref}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6c737a"/><stop offset=".35" stop-color="#ffffff"/><stop offset=".6" stop-color="#c3c8cd"/><stop offset="1" stop-color="#555b61"/></linearGradient></defs>`;
+        s += `<path d="M-3.6 0 L-2.6 ${up * 24} L2.6 ${up * 24} L3.6 0 Z" fill="url(#lev${p.ref})"/>`;
+        s += `<circle cy="${up * 25}" r="5.6" fill="url(#gNut)"/><circle cx="-1.6" cy="${up * 25 - 1.8}" r="1.6" fill="#fff" opacity=".8"/>`;
+        s += `<circle r="4" fill="url(#gNut)"/>`;
         break;
       }
       case 'to92': {
         s += `<path d="M-14 6 A15 15 0 1 1 14 6 Z" transform="translate(4 5)" fill="#000" opacity=".5" filter="url(#fSoft)"/>`;
         s += `<path d="M-14.5 5 A15.5 15.5 0 1 1 14.5 5 Z" fill="#18191b"/>`;
         s += `<path d="M-14.5 5 A15.5 15.5 0 1 1 14.5 5 Z" fill="url(#gChipSheen)"/>`;
-        s += `<text x="0" y="-3" font-family="Arial, sans-serif" font-weight="700" font-size="7.5" fill="#cfcfca" text-anchor="middle" opacity=".8">BC547</text>`;
+        s += `<text x="0" y="-3" font-family="Arial, sans-serif" font-weight="700" font-size="7" fill="#cfcfca" text-anchor="middle" opacity=".8">${st.value || 'BC547'}</text>`;
         break;
       }
       case 'diode': {
@@ -373,7 +404,7 @@
         for (let i = 0; i < 18; i++) { const a = i * 20; s += `<line x1="0" y1="-12.5" x2="0" y2="-9.8" stroke="#3c4248" stroke-width="1" transform="rotate(${a})"/>`; }
         const ang = -135 + (extra.pos == null ? 0.5 : extra.pos) * 270;
         s += `<g transform="rotate(${ang.toFixed(1)})"><rect x="-1.6" y="-11" width="3.2" height="22" rx="1" fill="#2a2f34"/><rect x="-1.6" y="-11" width="3.2" height="5" rx="1" fill="#d34d2a"/></g>`;
-        s += `<text x="0" y="21.5" font-family="Arial" font-size="6.5" font-weight="700" fill="#b8bec4" text-anchor="middle" opacity=".7">${p.ref === 'RV2' ? 'B1M' : 'B100K'}</text>`;
+        s += `<text x="0" y="21.5" font-family="Arial" font-size="6.5" font-weight="700" fill="#b8bec4" text-anchor="middle" opacity=".7">B${String(st.value || '100k').toUpperCase()}</text>`;
         break;
       }
       case 'jack': {
@@ -417,15 +448,23 @@
   }
 
   // one footprint (+ part if placed) as its own group, so the app can redraw a single part
+  function ledFor(ref, d, b) {
+    if (ref === 'D4') return d.ledLevel || 0;
+    if (ref === 'D5' && K.id === 'seq') return d.clkLed ? 0.8 : 0;
+    const m = /^D([6-9])$/.exec(ref);
+    if (m && K.id === 'seq') return d.seq && d.pattern && d.pattern[+m[1] - 6] ? 0.6 : 0;
+    return 0;
+  }
   function fpGroup(p, boardState, opts) {
     opts = opts || {};
+    useKit(boardState);
     const d = opts.d || {};
     const st = boardState.parts[p.ref];
     const cls = ['fp', p.kind, opts.highlight && opts.highlight.has(p.ref) ? 'hl' : '', opts.selected === p.ref ? 'sel' : '', st.placed ? 'placed' : 'empty', opts.clickable && opts.clickable(p) ? 'clickable' : ''].join(' ');
     let s = `<g class="${cls}" data-ref="${p.ref}">`;
     s += footprint(p, st);
     if (st.placed) {
-      const extra = { pos: boardState.pots[p.ref], ledLevel: p.ref === 'D4' && !st.flipped ? d.ledLevel || 0 : 0, hot: p.ref === 'U1' && st.flipped && d.power };
+      const extra = { pos: boardState.pots[p.ref], on: !!boardState.pots[p.ref], ledLevel: !st.flipped ? ledFor(p.ref, d, boardState) : 0, hot: p.kind.startsWith('dip') && st.flipped && d.power };
       s += part(p, st, extra);
     }
     const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
@@ -440,10 +479,11 @@
   function scene(boardState, opts) {
     opts = opts || {};
     const d = opts.d || {};
+    useKit(boardState);
     let s = opts.noDefs ? '' : `<defs>${defs()}</defs>`;
     s += board() + traces() + grime() + silkscreen();
     s += '<g id="parts">';
-    for (const p of C.PARTS) s += fpGroup(p, boardState, opts);
+    for (const p of K.PARTS) s += fpGroup(p, boardState, opts);
     s += '</g>';
     s += testpoints(opts.probe);
     s += lamp();
@@ -460,7 +500,7 @@
     return `<svg viewBox="${-w / 2} ${-h / 2} ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${opts.noDefs ? '' : `<defs>${defs()}</defs>`}${part(p, st, { pos: 0.5 }, { icon: true })}</svg>`;
   }
 
-  const api = { W, H, BOARD, PADS, FOOT, scene, fpGroup, icon, bands, padPos, defs, part };
+  const api = { W, H, BOARD, PADS, FOOT, S, scene, fpGroup, icon, bands, padPos, defs, part, useKit, refLabelPos };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.D1Y = Object.assign(root.D1Y || {}, { art: api });
 })(typeof window !== 'undefined' ? window : globalThis);
