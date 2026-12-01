@@ -172,6 +172,13 @@
       const locked = !!st.locked[m.id];
       s += panel(Object.assign({}, m, { title: st.titles[m.id] || m.title, sub: st.subs[m.id] || m.sub || '' }), locked);
       if (locked) continue;
+      if (st.modded && st.modded[m.id]) {
+        // a strip of yellow tape, written on with a marker
+        const tx = m.x + m.w / 2, ty = 132, rot = ((hash(m.id) % 9) - 4) * 1.2;
+        s += `<g transform="translate(${tx} ${ty}) rotate(${rot})"><rect x="-38" y="-11" width="76" height="22" fill="#000" opacity=".35" filter="url(#rSoft)" transform="translate(2 3)"/>` +
+          `<path d="M-38 -11 L36 -11 L38 -7 L36 -2 L38 3 L36 11 L-38 11 L-36 6 L-38 1 L-36 -4 Z" fill="#e8c547" opacity=".92"/>` +
+          `<text x="0" y="5" font-family="'Comic Sans MS', 'Segoe Print', cursive" font-weight="700" font-size="13" fill="#1a1a1a" text-anchor="middle" transform="rotate(-2)">MODDED</text></g>`;
+      }
       const ink = m.look === 'alu' ? '#1c1f23' : '#ece6d6';
       const knobs = m.slots ? (st.voiceKnobs[m.id] || []).map((k, i) => ({ id: m.id + '.' + k[0], x: m.slots[i][0], y: m.slots[i][1], r: 21, label: k[1], cap: m.knobCol[i], line: m.lines[i] })) : m.knobs;
       for (const k of knobs) s += knob(k, st.knob(k.id), ink);

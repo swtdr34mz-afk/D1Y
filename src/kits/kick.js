@@ -91,7 +91,12 @@
     if (node === 'trig') { for (let i = 0; i < len; i++) out[i] = p[i] * 0.85; return out; }
     if (!d.res) return out;
     const f = i => d.f0 * (1 + (d.punch || 0) * Math.exp(-(i / sr) / Math.max(1e-4, d.punchTau || 1e-4)));
-    const res = X.normalise(X.ring(p, f, d.tau, sr), 0.9);
+    let ex = p;
+    if (d.noiseIn) { // audio-in mod: noise bursts shoved into the resonator
+      ex = new Float32Array(len); const n = X.noise(len, 77), e = X.env(len, 0.12, 0.002, sr);
+      for (let i = 0; i < len; i++) ex[i] = p[i] + n[i] * e[i] * d.noiseIn * 0.6;
+    }
+    const res = X.normalise(X.ring(ex, f, d.tau, sr), 0.9);
     if (node === 'res') return X.fadeOut(res, sr);
     if (!d.drvStage) return out;
     const g = d.drive;
@@ -245,10 +250,27 @@
       why: L('Bigger C1 = longer, softer spike: B has less click and a rounder attack.', 'Größeres C1 = längere, weichere Spitze: B hat weniger Klick und einen runderen Anfang.') },
   ];
 
+  // UNDERGROUND – mods the DIY scene really does to this kind of kick
+  const MODS = [
+    { id: 'k-decay', kind: 'trim', to: 'R2.2', title: L('Infinite decay', 'Endlos-Decay'),
+      note: L('The most famous kick mod of all: a trimmer across the feedback resistor. Turn it up and the decay gets longer and longer – until the resonator never stops and just hums forever.', 'Der berühmteste Kick-Mod überhaupt: ein Trimmer parallel zum Rückkopplungs-Widerstand. Dreh auf, und der Ausklang wird länger und länger – bis der Resonator nie mehr aufhört und einfach ewig brummt.'),
+      warn: L('Self-oscillation is pure sub bass. Mind your speakers.', 'Selbstoszillation ist reiner Sub-Bass. Pass auf deine Boxen auf.'),
+      apply: (d, v) => { if (!d.res) return; d.tau = v > 0.85 ? 20 : d.tau * (1.6 + v * 7); d.selfOsc = v > 0.85; } },
+    { id: 'k-tune', kind: 'trim', to: 'R3.2', title: L('Wide tune', 'Weiter Stimmbereich'),
+      note: L('Swap the tuning resistor for a bigger pot and the kick goes from sub rumble to tom. Builders notice it loses some weight when tuned very low – that is real physics, not a bug.', 'Tausch den Stimm-Widerstand gegen ein größeres Poti, und die Kick geht vom Sub-Grollen bis zur Tom. Wer das baut, merkt: Ganz tief verliert sie etwas Wucht – das ist echte Physik, kein Fehler.'),
+      apply: (d, v) => { d.f0 *= Math.pow(2, (v - 0.5) * 2.6); } },
+    { id: 'k-audio', kind: 'wire', to: 'C1.2', title: L('Audio into the resonator', 'Audio in den Resonator'),
+      note: L('Modders route outside sound straight into the circuit. Here a noise burst hits the bridged-T on every trigger: the kick turns into a tuned, breathy thump.', 'Modder schicken fremden Sound direkt in die Schaltung. Hier trifft bei jedem Trigger ein Rauschstoß den Bridged-T: Die Kick wird zum gestimmten, hauchigen Wumms.'),
+      apply: (d, v) => { d.noiseIn = 0.3 + v; } },
+    { id: 'k-accent', kind: 'part', to: 'R7.2', title: L('Hot accent', 'Heißer Akzent'),
+      note: L('A smaller resistor on the trigger and more gain into the drive stage: more click, more push. The classic "make it louder in the club" mod.', 'Ein kleinerer Widerstand am Trigger und mehr Verstärkung in die Drive-Stufe: mehr Klick, mehr Druck. Der Klassiker „mach sie im Club lauter“.'),
+      apply: (d, v) => { d.pulseTau *= 0.5; d.drive *= 1.5 + v * 2; d.punch = (d.punch || 0) + v; } },
+  ];
+
   C.register({
     id: 'kick', name: 'KICK', sub: 'BRIDGED-T DRUM VOICE', title: L('Kick drum', 'Bassdrum'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.5, RV3: 0.5, RV4: 0.2 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.res ? `${Math.round(d.f0)} Hz` : '',
     stats: d => [[d.res ? Math.round(d.f0) : '–', 'HZ'], [d.res ? d.tau.toFixed(2) : '–', 'DECAY S'], [d.punchOn ? d.punch.toFixed(1) : '0', 'PUNCH'], [d.drvStage ? d.drive.toFixed(1) + '×' : '–', 'DRIVE']],
     rack: { w: 150, knobs: [['RV1', 'TUNE'], ['RV2', 'DECAY'], ['RV3', 'PUNCH'], ['RV4', 'DRIVE']] },

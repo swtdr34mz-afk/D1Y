@@ -49,30 +49,7 @@ for (const k of KITS) {
   });
 
   t(`${k.id}: layout – nothing overlaps, everything on the board`, () => {
-    const boxes = [];
-    for (const p of k.PARTS) {
-      const f = A.FOOT[p.kind].map(v => v * A.S);
-      const v = Math.abs(p.rot % 180) === 90;
-      const lead = (p.kind === 'res' || p.kind === 'diode') ? 36 * A.S + 6 : 0;
-      let w = (v ? f[1] : f[0]) / 2, h = (v ? f[0] : f[1]) / 2;
-      if (lead) { if (v) h = Math.max(h, lead); else w = Math.max(w, lead); }
-      if (p.kind === 'pot') h += 12;
-      if (p.kind.startsWith('dip')) h = 30;
-      boxes.push({ id: p.ref, x0: p.x - w, x1: p.x + w, y0: p.y - h, y1: p.y + h });
-      const [lx, ly] = A.refLabelPos(p);
-      boxes.push({ id: p.ref + '-label', own: p.ref, x0: lx - p.ref.length * 5, x1: lx + p.ref.length * 5, y0: ly - 12, y1: ly + 2 });
-      if (p.label && (p.kind === 'pot' || p.kind === 'jack' || p.kind === 'toggle')) {
-        const ty = p.kind === 'pot' ? p.y - 50 : p.y - 42, sz = p.kind === 'pot' ? 6 : 5;
-        boxes.push({ id: p.ref + '-name', own: p.ref, x0: p.x - p.label.length * sz, x1: p.x + p.label.length * sz, y0: ty - 14, y1: ty + 2 });
-      }
-    }
-    for (const tp of k.TESTPOINTS) {
-      boxes.push({ id: tp.ref, x0: tp.x - 15, x1: tp.x + 15, y0: tp.y - 15, y1: tp.y + 15 });
-      boxes.push({ id: tp.ref + '-label', own: tp.ref, x0: tp.x - 14, x1: tp.x + 14, y0: tp.y - 32, y1: tp.y - 18 });
-    }
-    boxes.push({ id: 'TITLE', x0: 685, x1: 950, y0: 62, y1: 118 });
-    boxes.push({ id: 'MAKER', x0: 930, x1: 1110, y0: 590, y1: 640 });
-    for (const [x, y] of [[70, 70], [1130, 70], [70, 630], [1130, 630]]) boxes.push({ id: 'HOLE', x0: x - 16, x1: x + 16, y0: y - 16, y1: y + 16 });
+    const boxes = A.layoutBoxes(k);
     const bad = [];
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], b = boxes[j];
@@ -81,6 +58,38 @@ for (const k of KITS) {
     }
     for (const b of boxes) if (b.x0 < 44 || b.x1 > 1156 || b.y0 < 44 || b.y1 > 656) bad.push(b.id + ' off board');
     assert.deepStrictEqual(bad, [], k.id + ' overlaps');
+  });
+
+  t(`${k.id}: underground – mod pads and bend points sit on free board space`, () => {
+    const boxes = A.layoutBoxes(k), sp = A.modSpots(k);
+    assert.strictEqual(Object.keys(sp.mods).length, k.MODS.length, 'every mod has a pad');
+    assert.strictEqual(sp.bends.length, C.BEND_POINTS);
+    const mine = Object.values(sp.mods).map(m => ({ x0: m.x - 20, x1: m.x + 20, y0: m.y - 34, y1: m.y + 20 })).concat(sp.bends.map(b => ({ x0: b.x - 13, x1: b.x + 13, y0: b.y - 28, y1: b.y + 13 })));
+    for (const m of mine) for (const b of boxes) assert.ok(!(m.x0 < b.x1 && b.x0 < m.x1 && m.y0 < b.y1 && b.y0 < m.y1), k.id + ' spot overlaps ' + b.id);
+    for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) { const a = mine[i], c = mine[j]; assert.ok(!(a.x0 < c.x1 && c.x0 < a.x1 && a.y0 < c.y1 && c.y0 < a.y1), k.id + ' spots overlap each other'); }
+  });
+
+  t(`${k.id}: every mod changes the sound, bends stay safe`, () => {
+    assert.ok(k.MODS.length >= 3);
+    const base = C.fullBoard(k);
+    const w0 = S.renderHit(k, C.analyze(k, base), 'jack');
+    for (const m of k.MODS) {
+      assert.ok(m.title.de && m.note.de && m.note.en, m.id);
+      for (const v of [0, 1]) {
+        const b = C.fullBoard(k); b.mods = { [m.id]: v };
+        const d = C.analyze(k, b);
+        const w = S.renderHit(k, d, 'jack');
+        let diff = 0; for (let i = 0; i < Math.min(w.length, w0.length); i++) diff = Math.max(diff, Math.abs(w[i] - w0[i]));
+        assert.ok(diff > 0.02 || w.length !== w0.length, `${m.id}@${v} audible`);
+        for (const x of w) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1);
+      }
+    }
+    // all mods + all ten bend wires at once: still finite, still limited
+    const all = C.fullBoard(k); all.mods = {}; for (const m of k.MODS) all.mods[m.id] = 1;
+    all.bends = []; for (let a = 0; a < 5; a++) for (let c = a + 1; c < 5; c++) all.bends.push([a, c]);
+    const da = C.analyze(k, all);
+    assert.strictEqual(new Set(da.bends.map(x => x.fx)).size, 10, 'ten different bend effects');
+    for (const x of S.renderHit(k, da, 'jack')) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1);
   });
 
   t(`${k.id}: building step by step, every step makes something new to hear`, () => {
@@ -193,6 +202,16 @@ t('seq: clock about 110 BPM, pattern follows the switches, mixer plays a beat', 
   const ca = clicks(S.renderHit(k, C.analyze(k, all), 'pattern')), co = clicks(S.renderHit(k, C.analyze(k, one), 'pattern'));
   assert.ok(ca >= 14 && Math.abs(ca / co - 4) < 0.6, `clicks ${ca} vs ${co}`);
   assert.ok(S.rms(S.renderHit(k, d, 'jack')) > 0.05);
+});
+
+t('bends: each pair of a kit maps to its own effect, every effect works alone', () => {
+  for (const fx of C.BEND_FX) {
+    const k = C.kit('kick'); const d = C.analyze(k, C.fullBoard(k)); d.bends = [{ fx, amount: 0.8 }];
+    const w = S.renderHit(k, d, 'jack');
+    for (const x of w) assert.ok(Number.isFinite(x) && Math.abs(x) <= 1, fx);
+  }
+  const maps = C.kits().map(k => JSON.stringify([[0, 1], [2, 4]].map(p => C.bendEffect(k.id, p[0], p[1]).fx)));
+  assert.ok(new Set(maps).size > 1, 'kits have different secret maps');
 });
 
 t('analog life: every hit differs a little, every build has its own tuning', () => {

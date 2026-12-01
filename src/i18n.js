@@ -3,6 +3,21 @@
   'use strict';
   const T = {
     tagline: ['DIY SYNTH WORKBENCH', 'DIY-SYNTH-WERKBANK'],
+    underground: ['UNDERGROUND', 'UNDERGROUND'],
+    ugIntro: ['No manual, no warranty. These are mods the DIY scene really does to circuits like this – plus five bend points nobody labelled. Solder in, wire up, break things. You can always pull it out again.', 'Kein Handbuch, keine Garantie. Das sind Mods, die die DIY-Szene wirklich an solchen Schaltungen macht – plus fünf Bend-Punkte, die niemand beschriftet hat. Einlöten, verdrahten, Sachen kaputt machen. Rauslöten geht immer.'],
+    ugLocked: ['Finish building this kit first – then the underground opens.', 'Bau dieses Kit erst fertig – dann öffnet sich der Underground.'],
+    mods: ['Mods', 'Mods'], install: ['Solder in', 'Einlöten'], uninstall: ['Pull out', 'Rauslöten'], amount: ['Trimmer', 'Trimmer'],
+    bends: ['Bend points', 'Bend-Punkte'],
+    bendHelp: ['Drag a wire from one B point to another on the board. Click a wire to pull it. Every kit hides ten different effects.', 'Zieh auf der Platine einen Draht von einem B-Punkt zum anderen. Klick auf einen Draht, um ihn zu ziehen. Jedes Kit versteckt zehn verschiedene Effekte.'],
+    found: ['found', 'gefunden'], warning: ['Careful', 'Vorsicht'],
+    modded: ['MODDED', 'GEMODDET'],
+    presets: ['Presets', 'Presets'], presetName: ['Name', 'Name'], save: ['Save', 'Speichern'], load: ['Load', 'Laden'], del: ['Delete', 'Löschen'],
+    exportP: ['Export file', 'Als Datei'], importP: ['Import file', 'Datei laden'], share: ['Copy share link', 'Link zum Teilen kopieren'],
+    presetHelp: ['A preset keeps everything: cables, patterns, tempo, every knob, every mod and bend wire.', 'Ein Preset merkt sich alles: Kabel, Pattern, Tempo, jeden Regler, jeden Mod und jeden Bend-Draht.'],
+    saved: ['Saved.', 'Gespeichert.'], copied: ['Link copied – paste it anywhere.', 'Link kopiert – überall einfügen.'],
+    loadShared: ['Load this shared patch? It replaces your rack and the settings of your modules.', 'Diesen geteilten Patch laden? Er ersetzt dein Rack und die Einstellungen deiner Module.'],
+    loaded: ['Patch loaded.', 'Patch geladen.'], badPreset: ['That file is not a D1Y preset.', 'Das ist kein D1Y-Preset.'],
+
     build: ['BUILD', 'BAUEN'], test: ['TEST', 'TEST'], school: ['SCHOOL', 'SCHULE'], rack: ['RACK', 'RACK'],
     kits: ['Kits', 'Kits'], soon: ['soon', 'bald'],
     step: ['Step', 'Schritt'], of: ['of', 'von'],

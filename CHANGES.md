@@ -1,3 +1,11 @@
+## 0.3.0
+- UNDERGROUND mode: once a kit is built, solder in mods the DIY scene really does – infinite kick decay up to self-oscillation, wide tune, audio into the resonator, hot accent, snare VCA bypass, metal body, liquid hats, feedback FM, laser drop, swing, ratchets, noisy clock and more
+- Every mod with a forum-style note, trimmers you can turn, bodge wires on the board
+- Five unlabelled bend points per kit: wire them up and discover ten hidden effects per kit (power starve, ring mod, wavefolder, stutter, feedback scream …)
+- Modded modules get a MODDED tape in the rack and play their mods there too
+- Presets: save the whole setup by name, export and import as a file
+- Share links: one URL holds your rack, patterns, knobs, mods and bends – anyone who opens it hears exactly your patch
+
 ## 0.2.1
 - Raw analog sound: every hit is a new take – the pitch drifts a little, the decay and level vary, the supply sags on each hit
 - Every build has its own parts: resistors ±5 %, ceramics ±10 %, electrolytics ±20 %, pots with slightly bent tapers – no two modules sound alike

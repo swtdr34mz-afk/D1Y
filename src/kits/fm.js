@@ -108,8 +108,9 @@
     const e = X.env(len, d.tau, 0.0008, sr);
     let pc = 0, pm = 0;
     for (let i = 0; i < len; i++) {
-      const sweep = 1 + 0.35 * Math.exp(-(i / sr) / 0.015);
-      const m = d.link ? Math.sin(2 * Math.PI * pm) * d.index * (0.25 + 0.75 * e[i]) : 0;
+      const sweep = 1 + (d.sweep || 0.35) * Math.exp(-(i / sr) / (d.sweep ? 0.03 : 0.015));
+      const ie = d.revIndex ? 1 - e[i] : e[i];
+      const m = d.link ? Math.sin(2 * Math.PI * pm) * d.index * (0.25 + 0.75 * ie) : 0;
       out[i] = Math.sin(2 * Math.PI * pc + m) * e[i];
       pc += d.fc * sweep / sr; if (pc > 1) pc -= 1;
       pm += (d.fm || 0) * sweep / sr; if (pm > 1) pm -= 1;
@@ -201,10 +202,22 @@
       why: L('Fewer modulation = fewer sidebands. As the envelope falls, the index falls – the clang melts into a sine.', 'Weniger Modulation = weniger Seitenbänder. Fällt die Hüllkurve, fällt der Index – das Scheppern schmilzt zum Sinus.') },
   ];
 
+  const MODS = [
+    { id: 'f-feedback', kind: 'wire', to: 'U3.2', title: L('Feedback FM', 'Feedback-FM'),
+      note: L('Wire the carrier back into the modulator: the two push each other. More index, a crooked ratio – snarling, metallic, aggressive.', 'Führ den Träger zurück in den Modulator: Die beiden schaukeln sich gegenseitig hoch. Mehr Index, ein schiefes Verhältnis – knurrend, metallisch, aggressiv.'),
+      apply: (d, v) => { if (d.link) { d.index *= 1.8 + v * 1.5; d.fm *= 1.37; d.ratio = d.fm / d.fc; } } },
+    { id: 'f-reverse', kind: 'wire', to: 'C3.1', title: L('Reverse index', 'Umgedrehter Index'),
+      note: L('Invert the envelope that drives the FM depth: the hit starts pure and gets brighter and harsher as it fades. Sounds backwards, but it is not.', 'Dreh die Hüllkurve um, die die FM-Tiefe steuert: Der Schlag startet rein und wird beim Ausklingen heller und härter. Klingt rückwärts, ist es aber nicht.'),
+      apply: (d) => { d.revIndex = true; } },
+    { id: 'f-drop', kind: 'trim', to: 'U1.3', title: L('Laser drop', 'Laser-Drop'),
+      note: L('A trimmer on the pitch sweep: from a tiny thock to a full laser zap that falls octaves in a few milliseconds.', 'Ein Trimmer am Pitch-Sweep: vom winzigen Tock bis zum Laser-Zap, der in ein paar Millisekunden Oktaven fällt.'),
+      apply: (d, v) => { d.sweep = 0.5 + v * 7; } },
+  ];
+
   C.register({
     id: 'fm', name: 'FM DRUM', sub: '2-OPERATOR FM VOICE', title: L('FM drum', 'FM-Trommel'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.3, RV3: 0.4, RV4: 0.4 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.car ? `${Math.round(d.fc)} Hz${d.link ? ' · ' + d.ratio.toFixed(2) + ':1' : ''}` : '',
     stats: d => [[d.car ? Math.round(d.fc) : '–', 'HZ'], [d.ratio ? d.ratio.toFixed(2) : '–', 'RATIO'], [d.link ? d.index.toFixed(1) : '0', 'FM INDEX'], [d.env ? d.tau.toFixed(2) : '–', 'DECAY S']],
     rack: { w: 150, knobs: [['RV1', 'PITCH'], ['RV2', 'RATIO'], ['RV3', 'FM'], ['RV4', 'DECAY']] },
