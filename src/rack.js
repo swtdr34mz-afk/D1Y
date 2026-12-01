@@ -181,7 +181,11 @@
       }
       const ink = m.look === 'alu' ? '#1c1f23' : '#ece6d6';
       const knobs = m.slots ? (st.voiceKnobs[m.id] || []).map((k, i) => ({ id: m.id + '.' + k[0], x: m.slots[i][0], y: m.slots[i][1], r: 21, label: k[1], cap: m.knobCol[i], line: m.lines[i] })) : m.knobs;
-      for (const k of knobs) s += knob(k, st.knob(k.id), ink);
+      for (const k of knobs) {
+        s += knob(k, st.knob(k.id), ink);
+        if (st.mapped && st.mapped.includes(k.id)) s += `<g pointer-events="none"><circle cx="${k.x + k.r + 4}" cy="${k.y - k.r - 2}" r="4.5" fill="#f2a93b" stroke="#000" stroke-opacity=".5"/><circle cx="${k.x + k.r + 3}" cy="${k.y - k.r - 3}" r="1.4" fill="#fff" opacity=".6"/></g>`;
+        if (st.learn) s += `<circle class="${st.learnKnob === k.id ? 'learnOn' : 'learnRing'}" cx="${k.x}" cy="${k.y}" r="${k.r + 13}" fill="none" stroke="#f2a93b" stroke-width="${st.learnKnob === k.id ? 3.5 : 1.6}" stroke-dasharray="${st.learnKnob === k.id ? '' : '5 4'}" pointer-events="none"/>`;
+      }
       if (m.slots && st.voiceToggle[m.id]) {
         const tg = { id: m.id + '.' + st.voiceToggle[m.id][0], x: m.slots[3][0], y: m.slots[3][1], label: '' };
         s += toggle(tg, st.toggle(tg.id), ink) + txt(tg.x, tg.y + 43, st.voiceToggle[m.id][1], 12, ink);
@@ -192,7 +196,8 @@
     }
     if (!st.locked.step) {
       const ink = '#1c1f23';
-      s += `<text id="bpmText" x="70" y="252" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="16" fill="${ink}" text-anchor="middle">${Math.round(st.bpm)}</text>`;
+      s += `<text id="bpmText" x="70" y="252" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="16" fill="${ink}" text-anchor="middle">${st.ext ? 'EXT ' : ''}${Math.round(st.bpm)}</text>`;
+      s += led({ id: 'step.midi', x: 52, y: 392 }, false) + txt(80, 397, 'MIDI', 12, ink);
       s += `<g class="runbtn" data-run="1" style="cursor:pointer"><rect x="40" y="300" width="60" height="42" rx="6" fill="#000" opacity=".35" transform="translate(2 3)"/><rect x="40" y="300" width="60" height="42" rx="6" fill="${st.run ? '#c7612a' : '#2a2d31'}"/><rect x="40" y="300" width="60" height="42" rx="6" fill="url(#rKnobTop)"/>` + txt(70, 326, st.run ? 'STOP' : 'RUN', 14, '#ece6d6') + '</g>';
       for (let j = 0; j < 4; j++) {
         const [x, y] = lanePos(j), on = st.lane === j;

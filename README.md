@@ -27,6 +27,8 @@ Part of **SWTD AUDIO**.
 
 - **DAILY** – one challenge a day, the same for everyone. Keep your streak, collect badges and climb the soldering-station rank.
 
+**MIDI & CV:** play the rack from a keyboard or pads, sync it to your DAW's MIDI clock, send the patterns to hardware, map knobs with MIDI Learn and fire triggers into a Eurorack through a DC-coupled audio interface (Chrome, Edge, Firefox).
+
 Part values you swap on your board are what you hear in the rack. Record 30 seconds of your rack as a WAV. Save presets, or share your whole patch as a link. Progress is saved in your browser. English and German.
 
 ## Develop

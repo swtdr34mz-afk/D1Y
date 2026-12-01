@@ -1,3 +1,11 @@
+## 0.5.0
+- MIDI in: play KICK, SNARE, HATS and FM DRUM from a keyboard or pads (GM drum notes, learn your own), velocity sets the level
+- MIDI clock in: the STEP sequencer and your SEQ follow your DAW or drum machine – start, stop, tempo
+- MIDI out: STEP lanes and SEQ send notes to your hardware, with optional MIDI clock out
+- MIDI Learn: click any rack knob and turn a knob on your controller
+- CV out: trigger and clock pulses on extra outputs of a DC-coupled audio interface (ES-8, ES-9 …) to drive your Eurorack, with level, pulse length and test pulses
+- MIDI LED and EXT tempo display on the STEP module
+
 ## 0.4.1
 - Fix: the daily challenge could show your own half-built board instead of the challenge board
 - Header fits in one row on 1280 px screens again
