@@ -1,3 +1,9 @@
+## 0.4.0
+- Daily challenge: one sound target a day, the same scrambled board for every player – solve it to keep your streak
+- Streak counter in the header with your best run and solved days
+- 16 badges and a soldering-station rank from Cold iron to Master builder – built kits, repairs, sound targets, school level, bends, mods and streaks all count
+- Pattern recorder: REC up to 30 seconds of your rack and download it as a WAV
+
 ## 0.3.0
 - UNDERGROUND mode: once a kit is built, solder in mods the DIY scene really does – infinite kick decay up to self-oscillation, wide tune, audio into the resonator, hot accent, snare VCA bypass, metal body, liquid hats, feedback FM, laser drop, swing, ratchets, noisy clock and more
 - Every mod with a forum-style note, trimmers you can turn, bodge wires on the board
