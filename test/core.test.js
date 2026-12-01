@@ -10,6 +10,7 @@ const LS = require('../src/lessons.js');
 const SC = require('../src/school.js');
 const T = require('../src/challenges.js');
 const E = require('../src/engage.js');
+const MI = require('../src/midi.js');
 
 let n = 0;
 function t(name, fn) { fn(); n++; console.log('ok  ' + name); }
@@ -354,6 +355,37 @@ t('recorder: mixdown + wav', () => {
   assert.strictEqual(String.fromCharCode(w.getUint8(0), w.getUint8(1), w.getUint8(2), w.getUint8(3)), 'RIFF');
   assert.strictEqual(w.getUint32(24, true), 48000);
   assert.strictEqual(w.byteLength, 44 + mix.length * 2);
+});
+
+t('midi: parse, note maps, learn', () => {
+  assert.deepStrictEqual(MI.parse([0x99, 36, 100]), { type: 'on', ch: 10, note: 36, vel: 100 });
+  assert.strictEqual(MI.parse([0x99, 36, 0]).type, 'off', 'note-on velocity 0 is note-off');
+  assert.deepStrictEqual(MI.parse([0xB0, 74, 64]), { type: 'cc', ch: 1, cc: 74, val: 64 });
+  assert.strictEqual(MI.parse([0xF8]).type, 'clock'); assert.strictEqual(MI.parse([0xFA]).type, 'start'); assert.strictEqual(MI.parse([0xFC]).type, 'stop');
+  const cfg = MI.defaults();
+  assert.strictEqual(MI.voiceForNote(cfg, 36), 'kick'); assert.strictEqual(MI.voiceForNote(cfg, 38), 'snare'); assert.strictEqual(MI.voiceForNote(cfg, 42), 'hats'); assert.strictEqual(MI.voiceForNote(cfg, 60), null);
+  MI.learnNote(cfg, 'fm', 36);
+  assert.strictEqual(MI.voiceForNote(cfg, 36), 'fm', 'a learned note moves to its new voice');
+  assert.ok(!cfg.notesIn.kick.includes(36));
+  assert.strictEqual(MI.noteName(60), 'C4'); assert.strictEqual(MI.noteName(36), 'C2');
+  assert.deepStrictEqual(MI.noteOn(10, 36, 200), [0x99, 36, 127]); assert.deepStrictEqual(MI.noteOff(1, 38), [0x80, 38, 0]);
+  const m = MI.merge({ outCh: 3, cv: { on: true, ch: { clk: 2 } } });
+  assert.strictEqual(m.outCh, 3); assert.strictEqual(m.cv.ch.clk, 2); assert.strictEqual(m.cv.ch.o1, -1); assert.strictEqual(m.cv.level, 0.8); assert.ok(m.notesIn.kick.length);
+  assert.deepStrictEqual(MI.merge('junk'), MI.defaults());
+});
+
+t('midi: clock follower steps every 6 ticks and reads the tempo', () => {
+  const f = MI.clockFollower();
+  const ms = 60000 / (128 * 24);
+  let steps = 0, t0 = 1000;
+  for (let i = 0; i < 24; i++) f.tick(t0 + i * ms); // not started: no steps
+  f.start();
+  const at = [];
+  for (let i = 0; i < 96; i++) if (f.tick(t0 + (24 + i) * ms)) { steps++; at.push(i); }
+  assert.strictEqual(steps, 16, 'four beats = 16 steps');
+  assert.strictEqual(at[0], 0, 'first tick after start is step 1');
+  assert.ok(Math.abs(f.bpm() - 128) < 0.5, 'bpm ' + f.bpm());
+  f.stop(); assert.ok(!f.tick(t0 + 200 * ms));
 });
 
 console.log(`\n${n} tests passed`);

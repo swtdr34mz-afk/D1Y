@@ -1,7 +1,7 @@
 // D1Y – the app: kits, modes BUILD / TEST / SCHOOL / RACK, audio, scope, interaction.
 (function () {
   'use strict';
-  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, engage: E, i18n } = window.D1Y;
+  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, engage: E, midi: MI, i18n } = window.D1Y;
   const { t, tr } = i18n;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -582,7 +582,7 @@
         voiceKnobs[m.id] = k.rack.knobs; if (k.rack.toggle) voiceToggle[m.id] = k.rack.toggle;
       }
     }
-    return { modded, mods: MODS, locked, titles, subs, voiceKnobs, voiceToggle, knob: rackKnob, toggle: rackToggle, bpm: st.rack.bpm, run: !!rk.timer, lane: st.rack.lane, lanes: st.rack.lanes, cables: st.rack.cables, colN: st.rack.colN };
+    return { modded, mods: MODS, locked, titles, subs, voiceKnobs, voiceToggle, knob: rackKnob, toggle: rackToggle, bpm: st.rack.bpm, run: !!rk.timer, ext: !!rk.ext || mc.sync === 'midi', learn: !!st.learnCC, learnKnob: rk.learnKnob, mapped: Object.values(mc.cc), lane: st.rack.lane, lanes: st.rack.lanes, cables: st.rack.cables, colN: st.rack.colN };
   }
   function renderRack() { $('rack').innerHTML = R.scene(rackState(), rk.drag); }
   // routing
@@ -611,8 +611,8 @@
     if (!pool.takes[i]) { const k = C.kit(v); const w = S.renderHit(k, C.analyze(k, b), 'jack', { hitSeed: take() }); pool.takes[i] = { wave: w, buf: toBuffer(w) }; }
     return pool.takes[i];
   }
-  function hit(v, when) {
-    const g = voiceGain(v) * st.rack.vol;
+  function hit(v, when, vel) {
+    const g = voiceGain(v) * st.rack.vol * (vel == null ? 1 : vel);
     const delay = Math.max(0, (when - ac.currentTime) * 1000);
     const vb = g > 0 ? voiceBuf(v) : null;
     setTimeout(() => {
@@ -631,16 +631,28 @@
     setTimeout(() => { for (let j = 0; j < 4; j++) R.setLed('seq.led' + j, j === i); }, Math.max(0, (when - ac.currentTime) * 1000));
     if (d.skip && Math.random() < d.skip * 0.6) return; // noisy-clock mod
     const step = 60 / st.rack.bpm / 4, at = when + (d.swing && i % 2 === 1 ? step * d.swing * 0.5 : 0);
-    if (d.seq && d.pattern[i]) for (const v of trigTargets('seq.trig')) { hit(v, at); if (d.ratchet) { hit(v, at + step / 3); hit(v, at + 2 * step / 3); } }
+    if (d.seq && d.pattern[i]) {
+      for (const v of trigTargets('seq.trig')) { hit(v, at); if (d.ratchet) { hit(v, at + step / 3); hit(v, at + 2 * step / 3); } }
+      outTrig('seq', at); if (d.ratchet) { outTrig('seq', at + step / 3); outTrig('seq', at + 2 * step / 3); }
+    }
+  }
+  // one 16th step of the STEP sequencer (internal clock or MIDI clock)
+  function stepAt(i, when, spb) {
+    for (let j = 0; j < 4; j++) if (st.rack.lanes[j][i]) {
+      for (const v of trigTargets('step.o' + (j + 1))) hit(v, when);
+      outTrig('o' + (j + 1), when);
+    }
+    if (connected('step.clk', 'seq.clk')) seqTick(when);
+    cvPulse('clk', when);
+    const po = outPort();
+    if (po && mc.clockOut && !rk.ext) for (let k = 0; k < 6; k++) midiSend(po, [0xF8], when + k * spb / 6);
+    setTimeout(() => { R.setLed('step.s' + rk.curStep, false); rk.curStep = i; R.setLed('step.s' + i, true); }, Math.max(0, (when - ac.currentTime) * 1000));
   }
   function rackTick() {
     const spb = 60 / st.rack.bpm / 4, ahead = ac.currentTime + 0.12;
-    while (rk.next < ahead) {
-      const i = rk.step, when = rk.next;
-      for (let j = 0; j < 4; j++) if (st.rack.lanes[j][i]) for (const v of trigTargets('step.o' + (j + 1))) hit(v, when);
-      if (connected('step.clk', 'seq.clk')) seqTick(when);
-      setTimeout(() => { R.setLed('step.s' + rk.curStep, false); rk.curStep = i; R.setLed('step.s' + i, true); }, Math.max(0, (when - ac.currentTime) * 1000));
-      rk.next += spb; rk.step = (i + 1) % 16;
+    if (!rk.ext) while (rk.next < ahead) {
+      stepAt(rk.step, rk.next, spb);
+      rk.next += spb; rk.step = (rk.step + 1) % 16;
     }
     // your SEQ runs on its own 555 clock when nothing is patched into CLK
     const sb = seqBoard();
@@ -649,16 +661,24 @@
       if (d.clk) while (rk.seqNext < ahead) { seqTick(rk.seqNext); rk.seqNext += 1 / d.rate; }
     }
   }
-  function rackRun(on) {
+  function rackRun(on, ext) {
     if (on && !rk.timer) {
       if (!audio()) return;
+      rk.ext = !!ext;
       rk.next = rk.seqNext = ac.currentTime + 0.06; rk.step = 0; rk.seqIdx = -1;
       rk.timer = setInterval(rackTick, 25);
+      const po = outPort(); if (po && mc.clockOut && !rk.ext) midiSend(po, [0xFA], rk.next);
     } else if (!on && rk.timer) {
-      clearInterval(rk.timer); rk.timer = null; rk.curStep = -1;
+      clearInterval(rk.timer); rk.timer = null; R.setLed('step.s' + rk.curStep, false); rk.curStep = -1; rk.ext = false;
+      const po = outPort(); if (po && mc.clockOut) midiSend(po, [0xFC]);
       if (rec) stopRec();
     }
     renderRack(); renderRackSide();
+  }
+  function runToggle() {
+    if (rk.timer) { rackRun(false); return; }
+    if (mc.sync === 'midi') { follower.cont(); rackRun(true, true); toast(t('waitClock')); return; }
+    rackRun(true);
   }
   function renderRackSide() {
     const routes = R.VOICES.filter(v => !isLocked(v)).map(v => {
@@ -667,9 +687,12 @@
       return `<div class="note ${trig && g ? 'good' : ''}">${trig && g ? '✓' : '○'} ${C.kit(v).name}: ${trig ? esc(trig.replace('step.o', 'STEP ').replace('seq.trig', 'SEQ')) : '—'} → ${g ? (connected(v + '.out', 'mon.in') ? 'MONITOR' : 'MIX → MONITOR') : '—'}</div>`;
     }).join('');
     const lockedVoices = R.VOICES.filter(v => isLocked(v)).length;
-    let h = `<h2>${t('rack')}</h2><div class="recRow"><button class="btn rec ${rec ? 'on' : ''}" id="recBtn">${recLabel()}</button><span>${esc(t('recHelp'))}</span></div><p>${esc(t('rackHint'))}</p>${routes || `<div class="note bad">${esc(t('rackLocked'))}</div>`}`;
+    let h = '';
+    if (st.learnCC) h += `<div class="note learn"><b>MIDI LEARN</b> ${esc(rk.learnKnob ? t('learnMove').replace('{k}', knobName(rk.learnKnob)) : t('learnClick'))}<div class="row"><button class="btn small primary" id="learnDone">${t('done')}</button></div></div>`;
+    h += `<h2>${t('rack')}</h2><div class="recRow"><button class="btn rec ${rec ? 'on' : ''}" id="recBtn">${recLabel()}</button><span>${esc(t('recHelp'))}</span></div><p>${esc(t('rackHint'))}</p>${routes || `<div class="note bad">${esc(t('rackLocked'))}</div>`}`;
     if (lockedVoices) h += `<p style="font-size:13px;color:var(--muted)">${esc(t('rackBorrow'))}</p>`;
     h += `<p style="font-size:13px;color:var(--muted)">${esc(t('cableHint'))}</p><div class="row"><button class="btn small" id="unplugAll">${t('unplug')}</button></div>`;
+    h += `<h2 style="margin-top:16px">MIDI &amp; CV</h2><p style="font-size:13px;color:var(--muted)">${esc(midiStatus())}</p><div class="row"><button class="btn small primary" id="midiOpen">${t('midiSetup')}</button>${midiAcc ? `<button class="btn small" id="midiLearnBtn">MIDI Learn</button>` : ''}</div>`;
     const presets = load('presets', {});
     h += `<h2 style="margin-top:16px">${t('presets')}</h2><p style="font-size:13px;color:var(--muted)">${esc(t('presetHelp'))}</p>`;
     h += `<div class="row"><input id="presetName" class="pname" maxlength="40" placeholder="${t('presetName')}"><button class="btn small primary" id="presetSave">${t('save')}</button></div>`;
@@ -684,13 +707,14 @@
     const bo = e.target.closest('[data-borrow]'); if (bo) { st.rack.borrowed[bo.dataset.borrow] = true; saveRack(); renderRack(); renderRackSide(); return; }
     const bu = e.target.closest('[data-build]'); if (bu) { st.kit = bu.dataset.build; save('kit', st.kit); setMode('build'); return; }
     const kn = e.target.closest('[data-knob]');
+    if (kn && st.learnCC) { rk.learnKnob = kn.dataset.knob; renderRack(); renderRackSide(); return; }
     if (kn) { rk.knob = { id: kn.dataset.knob, y: e.clientY, v: rackKnob(kn.dataset.knob), el: kn.querySelector('.krot'), x: +kn.dataset.x, ky: +kn.dataset.y }; svg.setPointerCapture(e.pointerId); return; }
     const tg = e.target.closest('[data-toggle]');
     if (tg) { const [m, p] = tg.dataset.toggle.split('.'); const b = modBoard(m); if (b) { b.pots[p] = b.pots[p] ? 0 : 1; persistBoards(); renderRack(); } return; }
     const sb = e.target.closest('[data-step]');
     if (sb) { const i = +sb.dataset.step; st.rack.lanes[st.rack.lane][i] = !st.rack.lanes[st.rack.lane][i]; saveRack(); renderRack(); return; }
     const lb = e.target.closest('[data-lane]'); if (lb) { st.rack.lane = +lb.dataset.lane; saveRack(); renderRack(); return; }
-    if (e.target.closest('[data-run]')) { rackRun(!rk.timer); return; }
+    if (e.target.closest('[data-run]')) { runToggle(); return; }
     const plug = e.target.closest('[data-plug]'), jk = e.target.closest('[data-jack]');
     const id = plug ? plug.dataset.plug : jk ? jk.dataset.jack : null;
     if (!id) return;
@@ -911,10 +935,207 @@
     if (st.mode === 'rack') renderRackSide();
   }
 
+  // ---------- MIDI + CV ----------
+  const mc = MI.merge(load('midi', null));
+  const saveMidi = () => save('midi', mc);
+  let midiAcc = null, midiErr = '';
+  const follower = MI.clockFollower();
+  function midiStatus() {
+    if (!navigator.requestMIDIAccess) return t('midiNoSupport');
+    if (!midiAcc) return midiErr || t('midiOff');
+    const ins = [...midiAcc.inputs.values()].length, outs = [...midiAcc.outputs.values()].length;
+    let s = t('midiOn').replace('{i}', ins).replace('{o}', outs);
+    if (mc.sync === 'midi') s += ' · ' + t('syncExt');
+    if (mc.cv.on) s += ' · CV';
+    return s;
+  }
+  function midiEnable(quiet) {
+    if (!navigator.requestMIDIAccess) { if (!quiet) toast(t('midiNoSupport')); return; }
+    navigator.requestMIDIAccess({ sysex: false }).then(acc => {
+      midiAcc = acc; midiErr = '';
+      acc.onstatechange = () => { bindInputs(); if (!$('modal').hidden && $('modalBody').querySelector('.midiBox')) showMidi(); if (st.mode === 'rack') renderRackSide(); };
+      bindInputs(); mc.enabled = true; saveMidi();
+      if (!quiet) { toast(t('midiReady')); if (!$('modal').hidden) showMidi(); }
+      if (st.mode === 'rack') renderRackSide();
+    }).catch(() => { midiErr = t('midiBlocked'); if (!quiet) toast(midiErr); if (!$('modal').hidden) showMidi(); });
+  }
+  function bindInputs() { if (midiAcc) for (const inp of midiAcc.inputs.values()) inp.onmidimessage = onMidi; }
+  function outPort() { return midiAcc && mc.outId ? midiAcc.outputs.get(mc.outId) || null : null; }
+  function midiSend(port, data, when) {
+    try {
+      if (when == null || !ac) port.send(data);
+      else port.send(data, performance.now() + Math.max(0, (when - ac.currentTime) * 1000));
+    } catch (e) { /* port went away */ }
+  }
+  function outTrig(src, when) {
+    cvPulse(src, when);
+    const po = outPort(); if (!po) return;
+    const n = mc.notesOut[src]; if (!(n >= 0)) return;
+    midiSend(po, MI.noteOn(mc.outCh, n, 110), when);
+    midiSend(po, MI.noteOff(mc.outCh, n), when + 0.04);
+  }
+  let midiLedT = null;
+  function midiBlink() { R.setLed('step.midi', true); clearTimeout(midiLedT); midiLedT = setTimeout(() => R.setLed('step.midi', false), 70); }
+  let knobRaf = 0;
+  function knobRender() { if (!knobRaf) knobRaf = requestAnimationFrame(() => { knobRaf = 0; if (st.mode === 'rack') renderRack(); }); }
+  let knobSave = null;
+  function onMidi(ev) {
+    if (mc.inId !== 'all' && ev.target && ev.target.id !== mc.inId) return;
+    const m = MI.parse(ev.data);
+    if (m.type === 'other') return;
+    if (m.ch && mc.inCh && m.ch !== mc.inCh) return;
+    if (m.type === 'clock') {
+      const go = follower.tick(performance.now());
+      if (go && rk.timer && rk.ext && ac) {
+        const b = follower.bpm(); if (b && Math.abs(b - st.rack.bpm) >= 1) { st.rack.bpm = Math.round(b); const tx = $('bpmText'); if (tx) tx.textContent = 'EXT ' + st.rack.bpm; }
+        stepAt(rk.step, ac.currentTime + 0.01, 60 / st.rack.bpm / 4); rk.step = (rk.step + 1) % 16;
+      }
+      return;
+    }
+    midiBlink();
+    if (m.type === 'start' || m.type === 'continue') {
+      if (mc.sync !== 'midi' || st.mode !== 'rack') return;
+      if (m.type === 'start') follower.start(); else follower.cont();
+      if (rk.timer && !rk.ext) rackRun(false);
+      if (!rk.timer) rackRun(true, true);
+      if (m.type === 'start') rk.step = 0;
+      return;
+    }
+    if (m.type === 'stop') { follower.stop(); if (rk.timer && rk.ext) rackRun(false); return; }
+    if (m.type === 'on') {
+      if (st.noteLearn) {
+        MI.learnNote(mc, st.noteLearn, m.note); saveMidi();
+        toast(`${C.kit(st.noteLearn).name} ← ${MI.noteName(m.note)} (${m.note})`); st.noteLearn = null;
+        if (!$('modal').hidden) showMidi();
+        return;
+      }
+      const v = MI.voiceForNote(mc, m.note);
+      if (st.mode === 'rack') {
+        if (v && !isLocked(v) && audio()) {
+          if (voiceGain(v) <= 0 && !onMidi.warned) { onMidi.warned = true; toast(t('midiPatchOut')); }
+          hit(v, ac.currentTime + 0.005, 0.35 + 0.65 * m.vel / 127);
+        }
+      } else if (st.mode !== 'school') trigger();
+      return;
+    }
+    if (m.type === 'cc') {
+      const key = MI.ccKey(m.ch, m.cc);
+      if (st.learnCC && rk.learnKnob) {
+        for (const k in mc.cc) if (mc.cc[k] === rk.learnKnob) delete mc.cc[k];
+        mc.cc[key] = rk.learnKnob; saveMidi();
+        toast(`CC ${m.cc} → ${knobName(rk.learnKnob)}`); rk.learnKnob = null; renderRack(); renderRackSide();
+        return;
+      }
+      const id = mc.cc[key];
+      if (id && st.mode === 'rack') {
+        const [mod] = id.split('.');
+        if (isLocked(mod === 'mix' ? 'mix' : mod)) return;
+        setRackKnob(id, m.val / 127); knobRender();
+        clearTimeout(knobSave); knobSave = setTimeout(persistBoards, 400);
+      }
+    }
+  }
+  function knobName(id) {
+    if (id === 'step.bpm') return 'STEP BPM';
+    if (id === 'mon.vol') return 'MONITOR VOL';
+    const [m, p] = id.split('.');
+    if (m === 'mix') return 'MIX ' + (+p.slice(2) - 1);
+    const k = C.kit(m), part = k && k.PARTS.find(x => x.ref === p);
+    return (k ? k.name : m.toUpperCase()) + ' ' + (part && part.label ? part.label : p);
+  }
+
+  // CV: trigger + clock pulses on extra outputs of a (DC-coupled) audio interface
+  let cvNodes = null;
+  function cvChannels() { return ac ? Math.max(2, Math.min(32, ac.destination.maxChannelCount || 2)) : 2; }
+  async function cvSetup() {
+    if (!audio()) return;
+    if (cvNodes) { for (const k in cvNodes.src) { try { cvNodes.src[k].stop(); cvNodes.src[k].disconnect(); } catch (e) { /* gone */ } } try { cvNodes.mg.disconnect(); } catch (e) { /* gone */ } cvNodes = null; }
+    try { master.disconnect(); } catch (e) { /* first run */ }
+    const cfg = mc.cv;
+    if (cfg.sink !== undefined && ac.setSinkId && (ac.sinkId || '') !== (cfg.on ? cfg.sink : '')) {
+      try { await ac.setSinkId(cfg.on ? cfg.sink : ''); } catch (e) { toast(t('cvSinkFail')); }
+    }
+    if (!cfg.on) { master.connect(ac.destination); return; }
+    const N = cvChannels();
+    try { ac.destination.channelCount = N; ac.destination.channelCountMode = 'explicit'; ac.destination.channelInterpretation = 'discrete'; } catch (e) { /* stays stereo */ }
+    const mg = ac.createChannelMerger(N);
+    const used = new Set(Object.values(cfg.ch).filter(c => c >= 0 && c < N));
+    for (const c of [0, 1]) if (!used.has(c)) master.connect(mg, 0, c);
+    const src = {};
+    for (const sig in cfg.ch) {
+      const c = cfg.ch[sig]; if (!(c >= 0 && c < N)) continue;
+      const cs = ac.createConstantSource(); cs.offset.value = 0; cs.connect(mg, 0, c); cs.start(); src[sig] = cs;
+    }
+    mg.connect(ac.destination);
+    cvNodes = { mg, src, N };
+  }
+  function cvPulse(sig, when) {
+    const n = cvNodes && cvNodes.src[sig]; if (!n || !ac) return;
+    const t0 = Math.max(when, ac.currentTime), o = n.offset;
+    o.setValueAtTime(mc.cv.level, t0); o.setValueAtTime(0, t0 + mc.cv.ms / 1000);
+  }
+  function cvTest() {
+    if (!audio()) return;
+    if (!cvNodes) { toast(t('cvOffNow')); return; }
+    for (let i = 0; i < 4; i++) for (const sig in cvNodes.src) cvPulse(sig, ac.currentTime + 0.05 + i * 0.25);
+    toast(t('cvTesting'));
+  }
+
+  let sinks = null;
+  function loadSinks() {
+    if (sinks || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    sinks = [];
+    navigator.mediaDevices.enumerateDevices().then(list => { sinks = list.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default'); if (!$('modal').hidden && $('modalBody').querySelector('.midiBox')) showMidi(); }).catch(() => { /* no list */ });
+  }
+  function showMidi() {
+    audio(); loadSinks();
+    const sel = (path, opts, cur, num) => `<select data-mset="${path}"${num ? ' data-num="1"' : ''}>${opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    let h = `<div class="midiBox"><h3>MIDI &amp; CV</h3><p class="mstat">${esc(midiStatus())}</p>`;
+    if (!midiAcc) h += `<div class="row"><button class="btn primary" id="midiEnable">${t('midiEnable')}</button></div><p class="mhelp">${esc(t('midiHelp'))}</p>`;
+    else {
+      const ins = [...midiAcc.inputs.values()], outs = [...midiAcc.outputs.values()];
+      const chs = [[0, 'Omni']].concat(Array.from({ length: 16 }, (_, i) => [i + 1, 'Ch ' + (i + 1)]));
+      h += `<h4>MIDI IN</h4><div class="mgrid"><label>${t('midiInput')}</label>${sel('inId', [['all', t('allInputs')]].concat(ins.map(p => [p.id, p.name])), mc.inId)}`;
+      h += `<label>${t('channel')}</label>${sel('inCh', chs, mc.inCh, true)}`;
+      h += `<label>${t('syncLbl')}</label>${sel('sync', [['int', t('syncInt')], ['midi', t('syncMidi')]], mc.sync)}</div>`;
+      h += `<div class="mnotes">${MI.VOICES.map(v => `<div><b>${C.kit(v).name}</b><span>${(mc.notesIn[v] || []).map(n => MI.noteName(n) + ' ' + n).join(', ') || '—'}</span><button class="btn small ${st.noteLearn === v ? 'primary' : ''}" data-nlearn="${v}">${st.noteLearn === v ? t('hitKey') : t('learn')}</button></div>`).join('')}</div>`;
+      h += `<h4>MIDI OUT</h4><div class="mgrid"><label>${t('midiOutput')}</label>${sel('outId', [['', t('none')]].concat(outs.map(p => [p.id, p.name])), mc.outId)}`;
+      h += `<label>${t('channel')}</label>${sel('outCh', Array.from({ length: 16 }, (_, i) => [i + 1, 'Ch ' + (i + 1)]), mc.outCh, true)}`;
+      h += `<label>${t('clockOut')}</label>${sel('clockOut', [['0', t('off')], ['1', t('on')]], mc.clockOut ? '1' : '0')}</div>`;
+      h += `<div class="mnotes">${MI.SOURCES.map(s => `<div><b>${s === 'seq' ? 'SEQ' : 'STEP ' + s.slice(1)}</b><input type="number" min="0" max="127" value="${mc.notesOut[s]}" data-mset="notesOut.${s}" data-num="1"><span>${MI.noteName(mc.notesOut[s])}</span></div>`).join('')}</div>`;
+      const cc = Object.keys(mc.cc);
+      h += `<h4>${t('ccMap')}</h4>${cc.length ? `<div class="mnotes">${cc.map(k => `<div><b>CC ${k.split(':')[1]}</b><span>${esc(knobName(mc.cc[k]))} · Ch ${k.split(':')[0]}</span><button class="btn small" data-ccdel="${k}">✕</button></div>`).join('')}</div>` : `<p class="mhelp">${esc(t('ccNone'))}</p>`}<div class="row"><button class="btn small" id="midiLearnBtn">MIDI Learn</button></div>`;
+    }
+    const N = cvChannels(), cv = mc.cv;
+    const chOpts = [[-1, t('off')]].concat(Array.from({ length: N }, (_, i) => [i, 'Out ' + (i + 1) + (i < 2 ? ' (' + t('mainOut') + ')' : '')]));
+    h += `<h4>CV OUT</h4><p class="mhelp">${esc(t('cvHelp'))}</p><div class="mgrid"><label>CV</label>${sel('cv.on', [['0', t('off')], ['1', t('on')]], cv.on ? '1' : '0')}`;
+    if (ac && ac.setSinkId) h += `<label>${t('cvDevice')}</label>${sel('cv.sink', [['', t('defaultOut')]].concat((sinks || []).map(d => [d.deviceId, d.label || ('Output ' + d.deviceId.slice(0, 6))])), cv.sink)}`;
+    h += `<label>${t('level')}</label><input type="range" min="0.1" max="1" step="0.05" value="${cv.level}" data-mset="cv.level" data-num="1">`;
+    h += `<label>${t('pulse')}</label>${sel('cv.ms', [[2, '2 ms'], [5, '5 ms'], [10, '10 ms'], [20, '20 ms'], [40, '40 ms']], cv.ms, true)}</div>`;
+    h += `<div class="mnotes">${MI.CV_SIGNALS.map(s => `<div><b>${s === 'clk' ? 'CLOCK' : s === 'seq' ? 'SEQ' : 'STEP ' + s.slice(1)}</b>${sel('cv.ch.' + s, chOpts, cv.ch[s], true)}</div>`).join('')}</div>`;
+    h += `<p class="mhelp">${esc(t('cvChannels').replace('{n}', N))}</p><div class="row"><button class="btn small" id="cvTest">${t('cvTest')}</button></div></div>`;
+    $('modalBody').innerHTML = h; $('modalClose').textContent = t('close'); $('modal').hidden = false;
+  }
+  function setMidiOpt(el) {
+    const path = el.dataset.mset.split('.');
+    let v = el.value;
+    if (el.dataset.num) v = +v;
+    if (path[0] === 'clockOut' || (path[0] === 'cv' && path[1] === 'on')) v = v === '1';
+    if (path[0] === 'notesOut') v = Math.max(0, Math.min(127, Math.round(v) || 0));
+    let o = mc; for (let i = 0; i < path.length - 1; i++) o = o[path[i]];
+    o[path[path.length - 1]] = v;
+    saveMidi();
+    if (path[0] === 'cv') cvSetup().then(() => { if (path[1] !== 'level') showMidi(); });
+    else if (path[0] === 'notesOut' || path[0] === 'sync') showMidi();
+    if (path[0] === 'sync') { if (rk.timer) rackRun(false); else if (st.mode === 'rack') renderRack(); }
+    if (st.mode === 'rack') renderRackSide();
+  }
+
   // ---------- events ----------
   function setMode(m) {
     st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null;
     if (m !== 'rack' && rk.timer) rackRun(false);
+    if (m !== 'rack') { st.learnCC = false; rk.learnKnob = null; }
     render();
     drawScope(null); setMeasure('');
   }
@@ -957,6 +1178,13 @@
     if (el.closest('#dailyBtn')) { startDaily(); return; }
     if (el.closest('#rankBtn')) { showRank(); return; }
     if (el.closest('#recBtn')) { if (rec) stopRec(); else startRec(); return; }
+    if (el.id === 'midiOpen') { showMidi(); return; }
+    if (el.id === 'midiEnable') { midiEnable(); return; }
+    if (el.id === 'midiLearnBtn') { $('modal').hidden = true; st.learnCC = true; rk.learnKnob = null; if (st.mode !== 'rack') setMode('rack'); else { renderRack(); renderRackSide(); } const lb = document.querySelector('.note.learn'); if (lb) lb.scrollIntoView({ block: 'start' }); return; }
+    if (el.id === 'learnDone') { st.learnCC = false; rk.learnKnob = null; renderRack(); renderRackSide(); return; }
+    const nl = el.closest('[data-nlearn]'); if (nl) { st.noteLearn = nl.dataset.nlearn; showMidi(); return; }
+    const cd = el.closest('[data-ccdel]'); if (cd) { delete mc.cc[cd.dataset.ccdel]; saveMidi(); showMidi(); return; }
+    if (el.id === 'cvTest') { cvTest(); return; }
     if (el.id === 'presetSave') { savePreset(); return; }
     const pl = el.closest('[data-pload]'); if (pl) { const p = load('presets', {})[pl.dataset.pload]; if (p) applyPatch(p.data); return; }
     const pd = el.closest('[data-pdel]'); if (pd) { const all = load('presets', {}); delete all[pd.dataset.pdel]; save('presets', all); renderRackSide(); return; }
@@ -975,12 +1203,13 @@
     e.target.value = '';
   });
   document.addEventListener('change', e => {
+    if (e.target.dataset && e.target.dataset.mset) { setMidiOpt(e.target); return; }
     if (e.target.dataset && e.target.dataset.modval) { saveBuilds(); trigger(); return; }
     if (e.target.id === 'valSel' && st.selected) { curBoard().parts[st.selected].value = e.target.value; changed(); trigger(); }
   });
   document.addEventListener('keydown', e => {
     if (e.target.matches && e.target.matches('input, select, textarea')) return;
-    if (e.code === 'Space') { e.preventDefault(); if (st.mode === 'rack') rackRun(!rk.timer); else trigger(); }
+    if (e.code === 'Space') { e.preventDefault(); if (st.mode === 'rack') runToggle(); else trigger(); }
     if (st.mode === 'school' && /^[1-4]$/.test(e.key)) answerQ(+e.key - 1);
     if (st.mode === 'school' && e.key === 'Enter' && st.qAnswered != null) { st.q = null; renderSchool(); }
     if (e.key === 'Escape') { $('modal').hidden = true; if (st.selected) { st.selected = null; render(); } }
@@ -1006,5 +1235,7 @@
   drawScope(null);
   checkSharedLink();
   checkBadges();
-  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch, startDaily, startRec, stopRec, showRank, testChanged: afterTestChange };
+  if (mc.enabled) midiEnable(true);
+  if (mc.cv.on) document.addEventListener('pointerdown', function once() { document.removeEventListener('pointerdown', once); cvSetup(); });
+  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch, startDaily, startRec, stopRec, showRank, testChanged: afterTestChange, mc, onMidi, cvSetup, showMidi, get cvNodes() { return cvNodes; } };
 })();
