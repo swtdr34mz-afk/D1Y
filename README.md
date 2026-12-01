@@ -12,22 +12,26 @@ Part of **SWTD AUDIO**.
 | Kit | Status |
 | --- | --- |
 | KICK – bridged-T kick drum | ✓ 0.1.0 |
-| SNARE · HATS · FM DRUM · SEQ + MIX | coming |
+| SNARE – two resonators + transistor noise | ✓ 0.2.0 |
+| HATS – six square oscillators, band-pass, open/closed | ✓ 0.2.0 |
+| FM DRUM – two oscillators, OTA VCA | ✓ 0.2.0 |
+| SEQ+MIX – 555 clock, 4-step shift register, 4-channel mixer | ✓ 0.2.0 |
 
 ## Modes
 
 - **BUILD** – guided beginner mode: place every part on a photo-style PCB, step by step. After each step you hear what changed (virtual probe + scope). Mistakes are not possible here.
 - **TEST** – sound targets ("build a deep 808 boom") and repair jobs (broken boards: find the fault with test points TP1–TP3, fix it).
 - **SCHOOL** – questions that adapt to what you know (5 levels): listening tests, colour codes, RC maths, troubleshooting. Wrong answers come with an explanation.
-- **RACK** – your finished modules on rails. No pre-wiring: patch the step sequencer, your KICK and the monitor yourself.
+- **RACK** – your finished modules on rails: STEP sequencer, your SEQ, KICK, SNARE, HATS, FM DRUM, MIX, MONITOR. No pre-wiring – patch triggers, clock and audio yourself. Not built yet? Borrow a module.
 
 Part values you swap on your board are what you hear in the rack. Progress is saved in your browser. English and German.
 
 ## Develop
 
 ```
-src/circuit.js     parts, nets, circuit analysis (pure logic, also runs in Node)
-src/synth.js       sound engine: renders a hit from the analysed circuit
+src/circuit.js     kit registry, board helpers (pure logic, also runs in Node)
+src/kits/*.js      one file per kit: parts, nets, analysis, sound, lessons, tasks, questions
+src/synth.js       shared DSP building blocks + measurements
 src/art.js         photo-style PCB and parts (SVG)
 src/lessons.js     BUILD texts
 src/school.js      question bank + adaptive levels
