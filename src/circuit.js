@@ -71,17 +71,34 @@
   }
 
   // helpers handed to each kit's analyze()
+  // Real parts are never exact. A board with a seed (every board you build) gets
+  // its own component tolerances: resistors ±5 %, film caps ±5 %, ceramics ±10 %,
+  // electrolytics ±20 %, pots with a slightly bent taper. Same board = same "sound
+  // fingerprint", but no two builds are identical.
+  const TOL = { res: 0.05, film: 0.05, cer: 0.1, elec: 0.2 };
+  function h32(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function u(seed, key) { return (h32(seed + '|' + key) / 4294967295) * 2 - 1; } // -1 … 1
+  function tolerance(board, k, ref) {
+    if (board.seed == null) return 1;
+    const kind = k.BY_REF[ref] && k.BY_REF[ref].kind;
+    return 1 + (TOL[kind] || 0) * u(board.seed, ref);
+  }
   function helpers(k, board) {
     const st = board.parts;
     const placed = r => !!(st[r] && st[r].placed);
     const ok = r => placed(r) && !(k.BY_REF[r].pol && st[r].flipped);
-    const val = r => parseValue(st[r].value);
-    const valOr = (r, def) => placed(r) ? parseValue(st[r].value) : def;
-    const pot = r => Math.min(1, Math.max(0, board.pots[r] == null ? 0.5 : board.pots[r]));
+    const val = r => parseValue(st[r].value) * tolerance(board, k, r);
+    const valOr = (r, def) => placed(r) ? val(r) : def;
+    const pot = r => {
+      let v = Math.min(1, Math.max(0, board.pots[r] == null ? 0.5 : board.pots[r]));
+      if (board.seed != null && /^RV/.test(r)) v = Math.min(1, Math.max(0, Math.pow(v, 1 + 0.12 * u(board.seed, r + 'taper')) + 0.012 * u(board.seed, r + 'off')));
+      return v;
+    };
     const potOr = (r, def) => placed(r) ? pot(r) : def;
     const sw = r => !!board.pots[r];
     return { placed, ok, val, valOr, pot, potOr, sw, parts: st };
   }
+  function newSeed() { return Math.floor(Math.random() * 1e9); }
   function analyze(k, board) {
     const d = k.analyze(helpers(k, board), board);
     d.issues = d.issues || [];
@@ -120,7 +137,7 @@
     ]);
   }
 
-  const api = { basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
+  const api = { newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { circuit: api });
 })(typeof window !== 'undefined' ? window : globalThis);

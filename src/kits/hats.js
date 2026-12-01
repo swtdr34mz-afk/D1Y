@@ -95,8 +95,9 @@
   function squares(len, freqs, sr) {
     const out = new Float32Array(len);
     freqs.forEach((f, k) => {
-      let ph = (k * 0.137) % 1; const inc = f / sr;
-      for (let i = 0; i < len; i++) { out[i] += ph < 0.5 ? 1 : -1; ph += inc; if (ph >= 1) ph -= 1; }
+      // real 40106 oscillators: duty cycle never exactly 50 %, a little thermal drift
+      let ph = (k * 0.137) % 1; const inc = f / sr; const duty = 0.5 + 0.035 * Math.sin(k * 12.9898 + f);
+      for (let i = 0; i < len; i++) { out[i] += ph < duty ? 1 : -1; ph += inc * (1 + 0.002 * Math.sin(i / sr * (1.3 + k * 0.7))); if (ph >= 1) ph -= 1; }
     });
     for (let i = 0; i < len; i++) out[i] /= Math.max(1, freqs.length);
     return out;
