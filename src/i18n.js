@@ -70,6 +70,17 @@
     helpText: ['D1Y teaches you how synth circuits work by building them. BUILD walks you through every part. TEST gives you sound targets and broken boards to repair. SCHOOL asks questions that adapt to what you know. RACK is where your finished modules get patched and played. Your progress is saved in this browser.',
       'D1Y bringt dir bei, wie Synth-Schaltungen funktionieren – indem du sie baust. BAUEN führt dich durch jedes Bauteil. TEST gibt dir Klangziele und kaputte Platinen zum Reparieren. SCHULE stellt Fragen, die sich deinem Wissen anpassen. Im RACK werden deine fertigen Module verkabelt und gespielt. Dein Fortschritt wird in diesem Browser gespeichert.'],
     close: ['Close', 'Schließen'],
+    dailyShort: ['DAILY', 'DAILY'], dailyTitle: ['Daily challenge', 'Tages-Challenge'],
+    dailyTip: ['Today’s challenge – the same for everyone. Solve it to keep your streak.', 'Die Challenge von heute – für alle gleich. Löse sie, damit deine Serie hält.'],
+    dailyDoneTip: ['Solved today. Come back tomorrow for the next one.', 'Heute gelöst. Morgen gibt es die nächste.'],
+    dailyHelp: ['Someone turned all the knobs. Play the target, then get your board to sound like it. Every player gets the same board today.', 'Jemand hat an allen Knöpfen gedreht. Hör dir das Ziel an und bring deine Platine dahin. Heute bekommen alle Spieler dieselbe Platine.'],
+    dailyDone: ['Daily solved – streak {n}', 'Tages-Challenge gelöst – Serie {n}'], dailySolved: ['Solved today. New board tomorrow.', 'Heute gelöst. Morgen gibt es eine neue Platine.'],
+    best: ['Best', 'Rekord'], days: ['Days', 'Tage'],
+    badgeNew: ['New badge', 'Neues Abzeichen'], rankTip: ['Your soldering-station rank and badges', 'Dein Lötstations-Rang und deine Abzeichen'],
+    rankTitle: ['Rank', 'Rang'], badgesTitle: ['Badges', 'Abzeichen'], points: ['points', 'Punkte'], nextRank: ['{n} more to', 'noch {n} bis'],
+    rec: ['REC 30 s', 'REC 30 s'], recStop: ['STOP', 'STOP'], recHelp: ['Records what the rack plays and downloads it as a WAV.', 'Nimmt auf, was das Rack spielt, und lädt es als WAV herunter.'],
+    recStart: ['Recording – up to 30 seconds', 'Aufnahme läuft – bis zu 30 Sekunden'], recSaved: ['WAV saved to your downloads', 'WAV in deinen Downloads gespeichert'],
+    recEmpty: ['Nothing played – patch a voice to MIX first', 'Nichts gespielt – verkable erst eine Stimme zum MIX'],
     footer: ['Part of SWTD AUDIO · Inspired by DIY learning kits like the Erica Synths EDU series. Not affiliated.', 'Teil von SWTD AUDIO · Inspiriert von DIY-Lernkits wie der Erica Synths EDU-Reihe. Keine Verbindung zum Hersteller.'],
   };
   let lang = 'en';

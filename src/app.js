@@ -1,7 +1,7 @@
 // D1Y – the app: kits, modes BUILD / TEST / SCHOOL / RACK, audio, scope, interaction.
 (function () {
   'use strict';
-  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, i18n } = window.D1Y;
+  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, engage: E, i18n } = window.D1Y;
   const { t, tr } = i18n;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -9,7 +9,7 @@
 
   // ---------- persistence (browser storage can be blocked: never crash) ----------
   function load(k, def) { try { const v = localStorage.getItem('d1y.' + k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
-  function save(k, v) { try { localStorage.setItem('d1y.' + k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+  function save(k, v) { try { localStorage.setItem('d1y.' + k, JSON.stringify(v)); } catch (e) { /* ignore */ } if (k !== 'badges' && k !== 'mode' && k !== 'kit') queueBadges(); }
   function validBoard(k, b) { return b && b.parts && b.pots && k.PARTS.every(p => b.parts[p.ref]); }
 
   const st = {
@@ -36,6 +36,9 @@
   if (!C.kit(st.kit)) st.kit = 'kick';
   if (!['build', 'test', 'school', 'rack', 'underground'].includes(st.mode)) st.mode = 'build';
   st.found = load('found', {});
+  st.daily = load('daily', null) || E.newStreak();
+  st.stats = load('stats', {});
+  st.dailyOn = null;
   if (!st.rack || !Array.isArray(st.rack.lanes)) {
     const four = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], back = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], off = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0], fm = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0];
     st.rack = { bpm: 122, vol: 0.8, lane: 0, lanes: [four, back, off, fm].map(a => a.map(Boolean)), cables: [], colN: 0, borrowed: {}, boards: {} };
@@ -72,10 +75,11 @@
 
   // ---------- helpers ----------
   function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
-  function taskKey() { return st.kit + ':' + (st.tasks[st.kit] || ''); }
+  const dailyActive = () => st.dailyOn && st.mode === 'test' && st.kit === st.dailyOn.kit;
+  function taskKey() { return dailyActive() ? 'daily:' + st.dailyOn.day : st.kit + ':' + (st.tasks[st.kit] || ''); }
   function curBoard() { return st.mode === 'test' && st.tasks[st.kit] ? st.taskBoards[taskKey()] : build().board; }
   const UG = () => st.mode === 'underground';
-  function curTask() { return T.find(st.kit, st.tasks[st.kit]); }
+  function curTask() { return dailyActive() ? T.find(st.kit, st.dailyOn.id) : T.find(st.kit, st.tasks[st.kit]); }
   const icons = {};
   function icon(kind, value) { const k = kind + '|' + value; return icons[k] || (icons[k] = A.icon(kind, value, { noDefs: true })); }
   function svgPoint(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
@@ -91,6 +95,13 @@
     const showKit = st.mode === 'build' || st.mode === 'test' || st.mode === 'underground';
     $('kits').innerHTML = C.kits().map(k => `<button class="kit ${showKit && k.id === st.kit ? 'on' : ''}" data-kit="${k.id}">${k.name}${st.builds[k.id].done ? ' ✓' : ''}</button>`).join('');
     $('langBtn').textContent = i18n.getLang() === 'de' ? 'EN' : 'DE';
+    const today = E.dayKey(), ls = E.liveStreak(st.daily, today), doneToday = st.daily.last === today;
+    $('dailyBtn').innerHTML = `${flameSvg(doneToday)}<span>${t('dailyShort')}</span><b>${ls}</b>`;
+    $('dailyBtn').classList.toggle('done', doneToday);
+    $('dailyBtn').title = doneToday ? t('dailyDoneTip') : t('dailyTip');
+    const rk2 = E.rank(E.facts(factState())), nb = E.earned(E.facts(factState())).length;
+    $('rankBtn').innerHTML = `${ironSvg(rk2.level)}<span class="rn">${esc(tr(rk2.name))}</span><span class="rb">${nb}/${E.BADGES.length}</span>`;
+    $('rankBtn').title = t('rankTip');
     $('trigHint').textContent = t('trigHint');
     $('foot').innerHTML = `D1Y v${esc(window.D1Y_VERSION || '')} · ${esc(t('footer'))} · <a href="https://swtdr34mz-afk.github.io/SWTD.audio/" target="_blank" rel="noopener">SWTD AUDIO</a> · <a href="https://discord.gg/38wPnGZb7" target="_blank" rel="noopener">Discord</a> · <a href="https://ko-fi.com/swtdr34mz" target="_blank" rel="noopener">Ko-fi</a>`;
   }
@@ -107,7 +118,7 @@
     document.querySelector('.layout').classList.toggle('wide', m === 'rack');
     $('trigBtn').querySelector('span').textContent = K().loop && (m === 'build' || m === 'test') ? '▶ LOOP' : 'TRIG';
     if (m === 'build') { renderBoard(); renderBuildSide(); }
-    else if (m === 'test') { if (!st.tasks[st.kit]) selectTask(firstOpenTask(), true); renderBoard(); renderTestSide(); }
+    else if (m === 'test') { if (!st.tasks[st.kit] && !dailyActive()) selectTask(firstOpenTask(), true); renderBoard(); renderTestSide(); }
     else if (m === 'school') { renderSchool(); }
     else if (m === 'underground') { renderBoard(); renderUndergroundSide(); }
     else if (m === 'rack') { renderRack(); renderRackSide(); }
@@ -362,7 +373,7 @@
   };
   function toggleMod(id) {
     const b = build().board; b.mods = b.mods || {};
-    if (b.mods[id] != null) delete b.mods[id]; else { b.mods[id] = 0.5; st.just = null; }
+    if (b.mods[id] != null) delete b.mods[id]; else { b.mods[id] = 0.5; st.just = null; if (!st.stats.modded) { st.stats.modded = 1; save('stats', st.stats); } }
     afterUgChange();
   }
   function afterUgChange() { saveBuilds(); renderBoard(); renderUndergroundSide(); renderHeader(); trigger(); }
@@ -391,7 +402,7 @@
   // ---------- TEST mode ----------
   function firstOpenTask() { const all = T.tasks(st.kit); const x = all.find(k => !(st.scores[st.kit + ':' + k.id] >= 100)); return (x || all[0]).id; }
   function selectTask(id, quiet) {
-    st.tasks[st.kit] = id; st.selected = null;
+    st.tasks[st.kit] = id; st.selected = null; st.dailyOn = null;
     const key = taskKey();
     if (!st.taskBoards[key]) st.taskBoards[key] = T.startBoard(st.kit, curTask());
     st.probe = 'jack';
@@ -401,8 +412,13 @@
     const task = curTask();
     const ev = T.evaluate(st.kit, task, curBoard());
     const key = taskKey(), before = st.scores[key] || 0;
-    if (ev.score > before) { st.scores[key] = ev.score; save('scores', st.scores); }
-    if (ev.done && before < 100) toast('✓ ' + t('solved'));
+    if (dailyActive()) {
+      save('dailyBoard', { day: st.dailyOn.day, board: curBoard() });
+      if (ev.done && E.markSolved(st.daily, st.dailyOn.day)) { save('daily', st.daily); toast('🔥 ' + t('dailyDone').replace('{n}', st.daily.streak)); renderHeader(); }
+    } else {
+      if (ev.score > before) { st.scores[key] = ev.score; save('scores', st.scores); }
+      if (ev.done && before < 100) toast('✓ ' + t('solved'));
+    }
     if (!noBoard) renderBoard();
     renderTestSide(); updateProbeLabel();
   }
@@ -413,7 +429,12 @@
       const sc = st.scores[st.kit + ':' + x.id] || 0;
       return `<button class="task ${x.id === task.id ? 'on' : ''}" data-task="${x.id}"><span>${esc(tr(x.title))}</span><span class="sc ${sc >= 100 ? 'full' : ''}">${sc >= 100 ? '✓' : sc ? sc + '%' : '–'}</span></button>`;
     }).join('');
-    let h = `<h2>${t('test')} · ${k.name}</h2><h2>${t('targets')}</h2><div class="tasks">${list('target')}</div><h2>${t('repairs')}</h2><div class="tasks">${list('repair')}</div>`;
+    let h = '';
+    if (dailyActive()) {
+      const solved = st.daily.last === st.dailyOn.day;
+      h += `<div class="dailyCard ${solved ? 'done' : ''}"><div class="dh">${flameSvg(solved)}<b>${t('dailyTitle')}</b><span>${esc(st.dailyOn.day)}</span></div><p>${esc(t('dailyHelp'))}</p><div class="stats"><div><b>${E.liveStreak(st.daily, E.dayKey())}</b><span>${t('streak').toUpperCase()}</span></div><div><b>${st.daily.best}</b><span>${t('best').toUpperCase()}</span></div><div><b>${st.daily.days}</b><span>${t('days').toUpperCase()}</span></div><div><b>${ev.score}%</b><span>${t('match').toUpperCase()}</span></div></div>${solved ? `<div class="note good"><b>✓ ${t('dailySolved')}</b></div>` : ''}</div>`;
+    }
+    h += `<h2>${t('test')} · ${k.name}</h2><h2>${t('targets')}</h2><div class="tasks">${list('target')}</div><h2>${t('repairs')}</h2><div class="tasks">${list('repair')}</div>`;
     h += `<h3>${esc(tr(task.title))}</h3><p>${esc(tr(task.brief))}</p>`;
     if (task.kind === 'target') {
       h += `<div class="row"><button class="btn" id="playTarget">${t('playTarget')}</button><button class="btn" id="playMine">${t('playMine')}</button></div>`;
@@ -599,6 +620,7 @@
       if (vb) { drawScope(vb.wave, 0.5); setMeasure(`<b>${C.kit(v).name}</b>`); }
     }, delay);
     if (vb) play(vb.buf, when, g);
+    if (vb && rec && when >= rec.t0) rec.events.push({ wave: vb.wave, at: when - rec.t0, gain: g * 0.85 });
   }
   function rackManual() { if (!audio()) return; let any = false; for (const v of R.VOICES) if (voiceGain(v) > 0) { hit(v, ac.currentTime + 0.01); any = true; } if (!any) toast(t('rackNoRoute')); }
   function seqTick(when) {
@@ -634,6 +656,7 @@
       rk.timer = setInterval(rackTick, 25);
     } else if (!on && rk.timer) {
       clearInterval(rk.timer); rk.timer = null; rk.curStep = -1;
+      if (rec) stopRec();
     }
     renderRack(); renderRackSide();
   }
@@ -644,7 +667,7 @@
       return `<div class="note ${trig && g ? 'good' : ''}">${trig && g ? '✓' : '○'} ${C.kit(v).name}: ${trig ? esc(trig.replace('step.o', 'STEP ').replace('seq.trig', 'SEQ')) : '—'} → ${g ? (connected(v + '.out', 'mon.in') ? 'MONITOR' : 'MIX → MONITOR') : '—'}</div>`;
     }).join('');
     const lockedVoices = R.VOICES.filter(v => isLocked(v)).length;
-    let h = `<h2>${t('rack')}</h2><p>${esc(t('rackHint'))}</p>${routes || `<div class="note bad">${esc(t('rackLocked'))}</div>`}`;
+    let h = `<h2>${t('rack')}</h2><div class="recRow"><button class="btn rec ${rec ? 'on' : ''}" id="recBtn">${recLabel()}</button><span>${esc(t('recHelp'))}</span></div><p>${esc(t('rackHint'))}</p>${routes || `<div class="note bad">${esc(t('rackLocked'))}</div>`}`;
     if (lockedVoices) h += `<p style="font-size:13px;color:var(--muted)">${esc(t('rackBorrow'))}</p>`;
     h += `<p style="font-size:13px;color:var(--muted)">${esc(t('cableHint'))}</p><div class="row"><button class="btn small" id="unplugAll">${t('unplug')}</button></div>`;
     const presets = load('presets', {});
@@ -755,6 +778,7 @@
   function savePreset() {
     const name = ($('presetName').value || '').trim() || ('Patch ' + new Date().toLocaleString());
     const all = load('presets', {}); all[name] = { at: Date.now(), data: currentPatch() }; save('presets', all);
+    st.stats.presets = (st.stats.presets || 0) + 1; save('stats', st.stats);
     toast(t('saved')); renderRackSide();
   }
   function exportPreset() {
@@ -790,16 +814,113 @@
     } catch (e) { toast(t('badPreset')); }
   }
 
+  // ---------- daily challenge, badges, rank ----------
+  function factState() { return { builds: st.builds, scores: st.scores, school: st.school, found: st.found, stats: st.stats, daily: st.daily }; }
+  function startDaily() {
+    const dc = E.daily(E.dayKey());
+    setMode('test');
+    st.kit = dc.kit; save('kit', dc.kit); st.dailyOn = dc; st.selected = null;
+    const key = 'daily:' + dc.day;
+    if (!st.taskBoards[key]) {
+      const saved = load('dailyBoard', null);
+      st.taskBoards[key] = saved && saved.day === dc.day && validBoard(C.kit(dc.kit), saved.board) ? saved.board : E.dailyBoard(dc);
+    }
+    st.probe = 'jack';
+    render(); drawScope(null); setMeasure('');
+  }
+  let badgeTimer = null;
+  function queueBadges() { if (!badgeTimer) badgeTimer = setTimeout(() => { badgeTimer = null; checkBadges(); }, 30); }
+  function checkBadges() {
+    if (!st || !st.daily) return;
+    const now = E.earned(E.facts(factState())), had = load('badges', null);
+    if (had) {
+      const fresh = now.filter(id => !had.includes(id));
+      if (fresh.length) {
+        const b = E.BADGES.find(x => x.id === fresh[0]);
+        setTimeout(() => toast('🏅 ' + t('badgeNew') + ': ' + tr(b.name) + (fresh.length > 1 ? ' +' + (fresh.length - 1) : '')), 900);
+      }
+    }
+    if (!had || now.length !== had.length || now.some(id => !had.includes(id))) save('badges', now);
+    renderHeader();
+  }
+  function showRank() {
+    const f = E.facts(factState()), r = E.rank(f), got = E.earned(f);
+    const pct = r.next ? Math.round((r.points - r.from) / (r.next - r.from) * 100) : 100;
+    let h = `<div class="rankHead">${ironSvg(r.level, 64)}<div><small>${t('rankTitle')} ${r.level}/${r.of}</small><h3>${esc(tr(r.name))}</h3><div class="meter"><i style="width:${pct}%"></i></div><small>${r.points} ${t('points')}${r.next ? ' · ' + t('nextRank').replace('{n}', r.next - r.points) + ' ' + esc(tr(E.RANKS[r.level].name)) : ''}</small></div></div>`;
+    h += `<h4>${t('badgesTitle')} · ${got.length}/${E.BADGES.length}</h4><div class="badges">${E.BADGES.map(b => `<div class="badge ${got.includes(b.id) ? 'got' : ''}">${badgeSvg(b.icon, got.includes(b.id))}<b>${esc(tr(b.name))}</b><span>${esc(tr(b.desc))}</span></div>`).join('')}</div>`;
+    $('modalBody').innerHTML = h; $('modalClose').textContent = t('close'); $('modal').hidden = false;
+  }
+  function flameSvg(lit) {
+    return `<svg class="flame" viewBox="0 0 20 24" width="16" height="19"><defs><radialGradient id="fl${lit ? 1 : 0}" cx=".5" cy=".75" r=".7"><stop offset="0" stop-color="${lit ? '#fff3c4' : '#8b8f96'}"/><stop offset=".45" stop-color="${lit ? '#f2a93b' : '#5c6168'}"/><stop offset="1" stop-color="${lit ? '#c4261d' : '#33373c'}"/></radialGradient></defs><path d="M10 1c1 4 6 7 6 13a6 6 0 0 1-12 0c0-3 1.6-4.6 2.8-6 .2 2 1 3 2.2 3.4C8.6 8 9.4 4.6 10 1z" fill="url(#fl${lit ? 1 : 0})"/></svg>`;
+  }
+  // soldering iron, its tip glows hotter with the rank
+  function ironSvg(level, size) {
+    const s = size || 22, heat = ['#5b5f66', '#8a5a3a', '#c4642a', '#e0812c', '#f2a93b', '#ffe08a'][Math.max(0, Math.min(5, level - 1))];
+    return `<svg class="iron" viewBox="0 0 40 40" width="${s}" height="${s}"><defs><linearGradient id="ih" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3a3f46"/><stop offset=".5" stop-color="#1b1e22"/><stop offset="1" stop-color="#0c0e10"/></linearGradient><linearGradient id="is" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e8ebee"/><stop offset=".5" stop-color="#9aa1a8"/><stop offset="1" stop-color="#5d636a"/></linearGradient></defs><g transform="rotate(-40 20 20)"><rect x="3" y="16" width="17" height="8" rx="3.5" fill="url(#ih)"/><rect x="6" y="16.5" width="1.4" height="7" fill="#2c3036"/><rect x="9" y="16.5" width="1.4" height="7" fill="#2c3036"/><rect x="12" y="16.5" width="1.4" height="7" fill="#2c3036"/><rect x="19" y="17.6" width="9" height="4.8" rx="1" fill="url(#is)"/><path d="M28 18.4 L36 19.6 L36 20.4 L28 21.6Z" fill="${heat}"/>${level >= 3 ? `<circle cx="36" cy="20" r="${1 + level * 0.6}" fill="${heat}" opacity=".35"/>` : ''}</g></svg>`;
+  }
+  const GLYPH = {
+    iron: 'M5 19 L13 11 M12 8 L16 12 M14 6 l4 4 -2 2 -4 -4z M16 4 l4 4', rack: 'M4 6h16v12H4z M4 10h16 M4 14h16 M8 6v12 M16 6v12',
+    probe: 'M4 20 L12 12 M11 9 l4 4 M14 6 l4 4 -3 3 -4 -4z M17 3 l4 4', cross: 'M12 4v16 M4 12h16 M8 4h8 M8 20h8',
+    ear: 'M8 9a5 5 0 1 1 9 3c-1.5 2-3 2.5-3 5a3 3 0 0 1-5 1 M11 10a2 2 0 1 1 3 1.5', wave: 'M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0 2 3 2 3',
+    book: 'M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z M20 5h-7 M20 5v13h-7', hat: 'M3 18h18 M6 18 L12 3 L18 18 M9 11h6',
+    trim: 'M12 4a8 8 0 1 0 .1 0z M8 12h8 M12 4v3', bolt: 'M13 2 L5 13h6l-2 9 9-12h-6z',
+    skull: 'M12 3a7 7 0 0 0-7 7c0 3 2 4 2 6v3h10v-3c0-2 2-3 2-6a7 7 0 0 0-7-7z M9 11h.1 M15 11h.1 M10 19v-2 M14 19v-2',
+    disk: 'M5 4h12l3 3v13H5z M8 4v5h8V4 M8 20v-6h9v6', tape: 'M3 6h18v12H3z M8 12a2 2 0 1 0 .1 0 M16 12a2 2 0 1 0 .1 0 M8 10h8 M6 18l2-3h8l2 3',
+    sun: 'M12 8a4 4 0 1 0 .1 0z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',
+    flame: 'M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 3-6 .3 2 1 2.6 2 3 .3-3 0-5 0-8z',
+    flame2: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 .3 2 1 3 2 3.4.3-3.4 0-5.4 1-8.4z M12 14c.5 1.5 2 2 2 3.5a2 2 0 0 1-4 0c0-1 1-2 2-3.5z',
+  };
+  function badgeSvg(icon, got) {
+    const id = 'bg' + (got ? 'g' : 'l');
+    return `<svg viewBox="0 0 48 48" width="48" height="48"><defs><radialGradient id="${id}" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="${got ? '#ffe7a6' : '#565b62'}"/><stop offset=".55" stop-color="${got ? '#c9932f' : '#363a40'}"/><stop offset="1" stop-color="${got ? '#6b4614' : '#1d2024'}"/></radialGradient></defs><circle cx="24" cy="24" r="21" fill="url(#${id})"/><circle cx="24" cy="24" r="17" fill="${got ? '#2a1d10' : '#16181b'}" stroke="${got ? '#f5d27a' : '#41464c'}" stroke-width="1"/><g transform="translate(12 12)" fill="none" stroke="${got ? '#f5d27a' : '#5d636a'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${GLYPH[icon] || GLYPH.iron}"/></g><ellipse cx="18" cy="12" rx="8" ry="3.5" fill="#fff" opacity="${got ? .18 : .05}" transform="rotate(-25 18 12)"/></svg>`;
+  }
+
+  // ---------- pattern recorder: 30 s of your rack as a WAV ----------
+  let rec = null;
+  const REC_MAX = 30;
+  function recLabel() {
+    if (!rec || !ac) return '● ' + t('rec');
+    const s = Math.min(REC_MAX, ac.currentTime - rec.t0);
+    return `■ ${t('recStop')} 0:${String(Math.floor(s)).padStart(2, '0')} / 0:${REC_MAX}`;
+  }
+  function startRec() {
+    if (!audio()) return;
+    if (!rk.timer) rackRun(true);
+    rec = { t0: ac.currentTime + 0.05, events: [] };
+    rec.ui = setInterval(() => {
+      const b = $('recBtn'); if (b) { b.textContent = recLabel(); b.classList.add('on'); }
+      if (ac.currentTime - rec.t0 >= REC_MAX) stopRec();
+    }, 200);
+    toast(t('recStart'));
+  }
+  function stopRec() {
+    if (!rec) return;
+    const r = rec; rec = null; clearInterval(r.ui);
+    const len = Math.max(0.5, Math.min(REC_MAX, ac.currentTime - r.t0));
+    const ev = r.events.filter(e => e.at < len);
+    if (!ev.length) { toast(t('recEmpty')); if (st.mode === 'rack') renderRackSide(); return; }
+    const data = E.mixdown(ev, len + 1.2, 48000);
+    const blob = new Blob([E.wav(data, 48000)], { type: 'audio/wav' });
+    const a = document.createElement('a'), d = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = `D1Y-rack-${d.toISOString().slice(0, 10)}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.wav`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    st.stats.recs = (st.stats.recs || 0) + 1; save('stats', st.stats);
+    window.D1Y.lastRec = { seconds: len, hits: ev.length, bytes: blob.size };
+    toast('● ' + t('recSaved'));
+    if (st.mode === 'rack') renderRackSide();
+  }
+
   // ---------- events ----------
   function setMode(m) {
-    st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null;
+    st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null;
     if (m !== 'rack' && rk.timer) rackRun(false);
     render();
     drawScope(null); setMeasure('');
   }
   function setKit(id) {
     if (!C.kit(id)) return;
-    st.kit = id; save('kit', id); st.selected = null; st.trayPick = null; viewStep = null;
+    st.kit = id; save('kit', id); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null;
     if (!['build', 'test', 'underground'].includes(st.mode)) st.mode = 'build';
     render(); drawScope(null); setMeasure('');
   }
@@ -833,6 +954,9 @@
     if (el.id === 'resetSchool') { st.school = SC.newState(); st.q = null; save('school', st.school); renderSchool(); return; }
     const tm = el.closest('[data-togglemod]'); if (tm) { toggleMod(tm.dataset.togglemod); return; }
     const ub = el.closest('[data-unbend]'); if (ub) { build().board.bends.splice(+ub.dataset.unbend, 1); afterUgChange(); return; }
+    if (el.closest('#dailyBtn')) { startDaily(); return; }
+    if (el.closest('#rankBtn')) { showRank(); return; }
+    if (el.closest('#recBtn')) { if (rec) stopRec(); else startRec(); return; }
     if (el.id === 'presetSave') { savePreset(); return; }
     const pl = el.closest('[data-pload]'); if (pl) { const p = load('presets', {})[pl.dataset.pload]; if (p) applyPatch(p.data); return; }
     const pd = el.closest('[data-pdel]'); if (pd) { const all = load('presets', {}); delete all[pd.dataset.pdel]; save('presets', all); renderRackSide(); return; }
@@ -881,5 +1005,6 @@
   render();
   drawScope(null);
   checkSharedLink();
-  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch };
+  checkBadges();
+  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch, startDaily, startRec, stopRec, showRank };
 })();

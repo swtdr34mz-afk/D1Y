@@ -25,7 +25,9 @@ Part of **SWTD AUDIO**.
 - **UNDERGROUND** – mods from the DIY scene (infinite decay, liquid hats, feedback FM, ratchets …) and five hidden bend points per kit to discover.
 - **RACK** – your finished modules on rails: STEP sequencer, your SEQ, KICK, SNARE, HATS, FM DRUM, MIX, MONITOR. No pre-wiring – patch triggers, clock and audio yourself. Not built yet? Borrow a module.
 
-Part values you swap on your board are what you hear in the rack. Save presets, or share your whole patch as a link. Progress is saved in your browser. English and German.
+- **DAILY** – one challenge a day, the same for everyone. Keep your streak, collect badges and climb the soldering-station rank.
+
+Part values you swap on your board are what you hear in the rack. Record 30 seconds of your rack as a WAV. Save presets, or share your whole patch as a link. Progress is saved in your browser. English and German.
 
 ## Develop
 

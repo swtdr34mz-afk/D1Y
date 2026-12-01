@@ -9,6 +9,7 @@ const A = require('../src/art.js');
 const LS = require('../src/lessons.js');
 const SC = require('../src/school.js');
 const T = require('../src/challenges.js');
+const E = require('../src/engage.js');
 
 let n = 0;
 function t(name, fn) { fn(); n++; console.log('ok  ' + name); }
@@ -288,6 +289,71 @@ t('art: every kit draws a scene', () => {
     assert.ok(svg.length > 10000 && svg.includes('D1Y · ' + k.name), k.id);
     for (const p of k.PARTS) assert.ok(svg.includes(`data-ref="${p.ref}"`), k.id + ' ' + p.ref);
   }
+});
+
+t('daily: same pick for the same day, scrambled but solvable start', () => {
+  const seen = new Set();
+  let prev = null;
+  for (let i = 0; i < 60; i++) {
+    const key = E.dayKey(new Date(Date.UTC(2026, 11, 1 + i)));
+    const a = E.daily(key), b = E.daily(key);
+    assert.deepStrictEqual(a, b);
+    const task = T.find(a.kit, a.id);
+    assert.ok(task && task.kind === 'target', key);
+    if (prev) assert.ok(prev.kit + prev.id !== a.kit + a.id || i % E.pool().length === 0, 'no repeat ' + key);
+    seen.add(a.kit + ':' + a.id); prev = a;
+    const sb = E.dailyBoard(a);
+    assert.deepStrictEqual(sb, E.dailyBoard(a), 'deterministic board');
+    assert.ok(T.evaluate(a.kit, task, sb).score < 100, 'not solved at start ' + key);
+    const k = C.kit(a.kit);
+    for (const p of k.PARTS.filter(p => p.kind === 'toggle')) assert.ok(sb.pots[p.ref] === 0 || sb.pots[p.ref] === 1, 'toggle stays a toggle');
+    // the target itself is reachable from this board: copy target pots + parts
+    const tb = T.targetBoard(a.kit, task);
+    assert.strictEqual(T.evaluate(a.kit, task, tb).score, 100, 'target scores 100 ' + a.id);
+  }
+  assert.strictEqual(seen.size, E.pool().length, 'every target shows up');
+});
+
+t('daily: streak counting', () => {
+  const s = E.newStreak();
+  assert.ok(E.markSolved(s, '2026-12-01'));
+  assert.ok(!E.markSolved(s, '2026-12-01'), 'twice a day counts once');
+  E.markSolved(s, '2026-12-02'); E.markSolved(s, '2026-12-03');
+  assert.strictEqual(s.streak, 3); assert.strictEqual(E.liveStreak(s, '2026-12-04'), 3);
+  assert.strictEqual(E.liveStreak(s, '2026-12-05'), 0, 'missed a day');
+  E.markSolved(s, '2026-12-06');
+  assert.strictEqual(s.streak, 1); assert.strictEqual(s.best, 3); assert.strictEqual(s.days, 4);
+  E.markSolved(s, '2027-01-01'); assert.strictEqual(s.streak, 1);
+  const y = E.newStreak(); E.markSolved(y, '2026-12-31'); E.markSolved(y, '2027-01-01'); assert.strictEqual(y.streak, 2, 'over new year');
+});
+
+t('badges + rank', () => {
+  const empty = E.facts({});
+  assert.deepStrictEqual(E.earned(empty), []);
+  assert.strictEqual(E.rank(empty).level, 1);
+  const builds = {}; for (const k of KITS) builds[k.id] = { done: true, board: C.fullBoard(k) };
+  const scores = {}; for (const k of KITS) for (const x of T.tasks(k.id)) scores[k.id + ':' + x.id] = 100;
+  const found = { kick: {} }; for (let i = 0; i < 20; i++) found.kick['p' + i] = 'fold';
+  const full = E.facts({ builds, scores, found, school: { best: 5 }, stats: { modded: 1, presets: 2, recs: 1 }, daily: { best: 8, days: 30, streak: 8, last: '2026-12-01' } });
+  assert.strictEqual(E.earned(full).length, E.BADGES.length, 'everything earnable');
+  assert.strictEqual(E.rank(full).level, E.RANKS.length, 'top rank reachable');
+  const ids = E.BADGES.map(b => b.id); assert.strictEqual(new Set(ids).size, ids.length);
+  for (const b of E.BADGES) assert.ok(b.name.en && b.name.de && b.desc.en && b.desc.de, b.id);
+  // ranks climb with points
+  let last = 0; for (const r of E.RANKS) { assert.ok(r.at >= last); last = r.at; }
+});
+
+t('recorder: mixdown + wav', () => {
+  const hitW = new Float32Array(4800).map((_, i) => Math.sin(i / 5) * Math.exp(-i / 900));
+  const ev = []; for (let i = 0; i < 40; i++) ev.push({ wave: hitW, at: i * 0.25, gain: 0.9 });
+  const mix = E.mixdown(ev, 10.5, 48000);
+  assert.strictEqual(mix.length, 504000);
+  let pk = 0; for (const x of mix) { assert.ok(isFinite(x)); pk = Math.max(pk, Math.abs(x)); }
+  assert.ok(pk > 0.3 && pk <= 1, 'peak ' + pk);
+  const w = new DataView(E.wav(mix, 48000));
+  assert.strictEqual(String.fromCharCode(w.getUint8(0), w.getUint8(1), w.getUint8(2), w.getUint8(3)), 'RIFF');
+  assert.strictEqual(w.getUint32(24, true), 48000);
+  assert.strictEqual(w.byteLength, 44 + mix.length * 2);
 });
 
 console.log(`\n${n} tests passed`);
