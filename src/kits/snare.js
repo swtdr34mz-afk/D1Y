@@ -233,10 +233,23 @@
       why: L('f = 1 / (2π · 10 kΩ · 4.7 nF) = 1 / (2π · 47 µs) ≈ 3.4 kHz.', 'f = 1 / (2π · 10 kΩ · 4,7 nF) = 1 / (2π · 47 µs) ≈ 3,4 kHz.') },
   ];
 
+  const MODS = [
+    { id: 's-tune', kind: 'trim', to: 'R3.2', title: L('Snare tune mod', 'Snare-Stimm-Mod'),
+      note: L('A classic on old drum boxes: the body pitch resistor becomes a big pot with a trimmer. From fat 70s snare to tiny rimshot.', 'Ein Klassiker an alten Drumboxen: Der Widerstand für die Kesseltonhöhe wird ein großes Poti mit Trimmer. Von der fetten 70er-Snare bis zum winzigen Rimshot.'),
+      apply: (d, v) => { const m = Math.pow(2, (v - 0.5) * 2.2); d.f1 *= m; d.f2 *= m; d.f0 = d.f1; } },
+    { id: 's-gate', kind: 'wire', to: 'Q3.C', title: L('VCA bypass', 'VCA-Brücke'),
+      note: L('One wire around the noise VCA and the snares never close. Endless hiss on every hit – industrial, trashy, perfect for noise breaks.', 'Ein Draht um den Rausch-VCA, und der Teppich schließt nie. Endloses Rauschen bei jedem Schlag – industriell, trashig, perfekt für Noise-Breaks.'),
+      warn: L('Loud and bright. Ears first.', 'Laut und hell. Ohren zuerst.'),
+      apply: (d, v) => { if (d.snapEnv) d.tauNoise = 0.6 + v * 2; } },
+    { id: 's-metal', kind: 'part', to: 'C7.2', title: L('Metal body', 'Metall-Kessel'),
+      note: L('Bodge a small cap across the second resonator: its tone jumps far above the first and rings longer. The snare starts sounding like a hit pipe.', 'Ein kleiner Kondensator quer über den zweiten Resonator: Sein Ton springt weit über den ersten und klingt länger. Die Snare klingt plötzlich wie ein angeschlagenes Rohr.'),
+      apply: (d, v) => { d.f2 = d.f1 * (2.2 + v * 1.4); d.tauBody *= 2 + v * 3; } },
+  ];
+
   C.register({
     id: 'snare', name: 'SNARE', sub: 'BODY + NOISE DRUM VOICE', title: L('Snare drum', 'Snare'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.4, RV3: 0.55, RV4: 0.5 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.body ? `${Math.round(d.f1)} Hz` : '',
     stats: d => [[d.body ? Math.round(d.f1) : '–', 'HZ'], [d.snapEnv ? d.tauNoise.toFixed(2) : '–', 'SNARES S'], [d.snap ? (d.hpf / 1000).toFixed(1) + 'k' : '–', 'TONE HZ'], [d.snappy.toFixed(1), 'SNAPPY']],
     rack: { w: 150, knobs: [['RV1', 'TUNE'], ['RV2', 'DECAY'], ['RV3', 'SNAPPY'], ['RV4', 'TONE']] },

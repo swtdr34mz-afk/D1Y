@@ -121,7 +121,12 @@
     const r = X.rng(9);
     const ticks = [];
     let t = 0.01;
-    for (let k = 0; t < len / sr; k++) { ticks.push([t, k % 4]); t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1 + 0.006 * r()); }
+    for (let k = 0; t < len / sr; k++) {
+      const swing = d.swing && k % 2 === 1 ? stepLen * d.swing * 0.5 : 0;
+      if (!(d.skip && r() * 0.5 + 0.5 < d.skip * 0.6)) ticks.push([t + swing, k % 4]);
+      t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1 + 0.006 * r());
+    }
+    if (d.ratchet) { const extra = []; ticks.forEach(([tt, s]) => { if (d.pattern[s]) { extra.push([tt + stepLen / 3, s, true], [tt + 2 * stepLen / 3, s, true]); } }); ticks.push(...extra); ticks.sort((a, b) => a[0] - b[0]); }
     const click = (at, amp) => { const i0 = Math.round(at * sr); for (let i = 0; i < Math.round(sr * 0.004) && i0 + i < len; i++) out[i0 + i] += amp * Math.exp(-i / (sr * 0.0006)); };
     if (node === 'clock') { ticks.forEach(([tt]) => click(tt, 0.8)); return out; }
     if (!d.seq) return out;
@@ -231,10 +236,22 @@
       why: L('A cap passes changes (audio) but not steady voltage. Any DC offset from the op-amp stays behind.', 'Ein Kondensator lässt Änderungen (Audio) durch, aber keine feste Spannung. Ein Gleichspannungs-Versatz vom OpAmp bleibt zurück.') },
   ];
 
+  const MODS = [
+    { id: 'q-swing', kind: 'trim', to: 'U1.5', title: L('Swing', 'Swing'),
+      note: L('Pull the 555 a little on every second tick: straight sixteenths start to shuffle. The cheapest groove upgrade there is.', 'Zieh den 555 bei jedem zweiten Tick ein bisschen nach hinten: Aus geraden Sechzehnteln wird ein Shuffle. Das billigste Groove-Upgrade überhaupt.'),
+      apply: (d, v) => { d.swing = 0.15 + v * 0.55; } },
+    { id: 'q-ratchet', kind: 'wire', to: 'U2.1', title: L('Ratchets', 'Ratchets'),
+      note: L('A second clock into the shift register: every active step fires three times. Instant trap rolls and machine-gun kicks.', 'Ein zweiter Takt ins Schieberegister: Jeder aktive Schritt feuert dreimal. Sofort Trap-Rolls und Maschinengewehr-Kicks.'),
+      apply: (d) => { d.ratchet = true; } },
+    { id: 'q-skip', kind: 'trim', to: 'C3.1', title: L('Noisy clock', 'Rauschender Takt'),
+      note: L('Feed a bit of noise into the 555 control pin: some ticks just do not happen. Generative chaos – the pattern never repeats exactly.', 'Ein bisschen Rauschen an den Control-Pin des 555: Manche Ticks passieren einfach nicht. Generatives Chaos – das Pattern wiederholt sich nie genau.'),
+      apply: (d, v) => { d.skip = 0.1 + v * 0.8; } },
+  ];
+
   C.register({
     id: 'seq', name: 'SEQ+MIX', sub: 'CLOCK · 4 STEPS · MIXER', title: L('Sequencer + mixer', 'Sequencer + Mixer'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.75, RV3: 0.6, RV4: 0.7, RV5: 0.7, SW1: 1, SW2: 0, SW3: 1, SW4: 0 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, loop: true,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS, loop: true,
     readout: d => d.clk ? `${Math.round(d.bpm)} BPM` : '',
     stats: d => [[d.clk ? Math.round(d.bpm) : '–', 'BPM'], [d.clk ? d.rate.toFixed(1) : '–', 'TICKS/S'], [d.pattern.map(x => x ? '●' : '○').join(''), 'STEPS'], [d.mixer ? 'OK' : d.mixClip ? 'CLIP' : '–', 'MIXER']],
     rack: { w: 0 },

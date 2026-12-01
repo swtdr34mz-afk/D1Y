@@ -99,9 +99,29 @@
     return { placed, ok, val, valOr, pot, potOr, sw, parts: st };
   }
   function newSeed() { return Math.floor(Math.random() * 1e9); }
+  // ---------- UNDERGROUND: mods and circuit bends ----------
+  // board.mods = { modId: knob 0..1 }  (a mod is installed when its key exists)
+  // board.bends = [[a, b], …]  wires between bend points B1…B5
+  const BEND_FX = ['starve', 'ring', 'fold', 'stutter', 'scream', 'octdown', 'crush', 'short', 'warp', 'swell'];
+  const BEND_POINTS = 5;
+  function pairIndex(a, b) { const lo = Math.min(a, b), hi = Math.max(a, b); let i = 0; for (let x = 0; x < BEND_POINTS; x++) for (let y = x + 1; y < BEND_POINTS; y++) { if (x === lo && y === hi) return i; i++; } return -1; }
+  // every kit has its own secret map of which wire does what
+  function bendEffect(kitId, a, b) {
+    const order = BEND_FX.slice();
+    let s = h32('bends|' + kitId);
+    for (let i = order.length - 1; i > 0; i--) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; const j = s % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+    const idx = pairIndex(a, b);
+    return { fx: order[idx], amount: 0.45 + (h32(kitId + 'amt' + idx) % 100) / 180, key: Math.min(a, b) + '-' + Math.max(a, b) };
+  }
+  function isModded(board) { return !!(board && ((board.mods && Object.keys(board.mods).length) || (board.bends && board.bends.length))); }
+
   function analyze(k, board) {
-    const d = k.analyze(helpers(k, board), board);
+    const h = helpers(k, board);
+    const d = k.analyze(h, board);
     d.issues = d.issues || [];
+    d.mods = [];
+    if (board.mods && k.MODS) for (const m of k.MODS) if (board.mods[m.id] != null) { const v = Math.min(1, Math.max(0, +board.mods[m.id])); if (m.apply) m.apply(d, v, h); d.mods.push({ id: m.id, v }); }
+    d.bends = (board.bends || []).filter(p => Array.isArray(p) && p[0] !== p[1]).map(p => bendEffect(k.id, p[0], p[1]));
     return d;
   }
   // common power / trigger block used by every kit (refs J3, C5, C6, R6, D4, J1, C1, R1)
@@ -137,7 +157,7 @@
     ]);
   }
 
-  const api = { newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
+  const api = { BEND_FX, BEND_POINTS, bendEffect, pairIndex, isModded, newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { circuit: api });
 })(typeof window !== 'undefined' ? window : globalThis);

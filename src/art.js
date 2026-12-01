@@ -474,6 +474,127 @@
     return s + '</g>';
   }
 
+  // ---------- layout boxes (parts, labels, test points, fixed zones) ----------
+  // Used to place mod pads and bend points on free board space, and by the tests.
+  function layoutBoxes(k) {
+    const boxes = [];
+    for (const p of k.PARTS) {
+      const f = FOOT[p.kind].map(v => v * S);
+      const v = Math.abs(p.rot % 180) === 90;
+      const lead = (p.kind === 'res' || p.kind === 'diode') ? 36 * S + 6 : 0;
+      let w = (v ? f[1] : f[0]) / 2, h = (v ? f[0] : f[1]) / 2;
+      if (lead) { if (v) h = Math.max(h, lead); else w = Math.max(w, lead); }
+      if (p.kind === 'pot') h += 12;
+      if (p.kind.startsWith('dip')) h = 30;
+      boxes.push({ id: p.ref, x0: p.x - w, x1: p.x + w, y0: p.y - h, y1: p.y + h });
+      const [lx, ly] = refLabelPos(p);
+      boxes.push({ id: p.ref + '-label', own: p.ref, x0: lx - p.ref.length * 5, x1: lx + p.ref.length * 5, y0: ly - 12, y1: ly + 2 });
+      if (p.label && (p.kind === 'pot' || p.kind === 'jack' || p.kind === 'toggle')) {
+        const ty = p.kind === 'pot' ? p.y - 50 : p.y - 42, sz = p.kind === 'pot' ? 6 : 5;
+        boxes.push({ id: p.ref + '-name', own: p.ref, x0: p.x - p.label.length * sz, x1: p.x + p.label.length * sz, y0: ty - 14, y1: ty + 2 });
+      }
+    }
+    for (const tp of k.TESTPOINTS) {
+      boxes.push({ id: tp.ref, x0: tp.x - 15, x1: tp.x + 15, y0: tp.y - 15, y1: tp.y + 15 });
+      boxes.push({ id: tp.ref + '-label', own: tp.ref, x0: tp.x - 14, x1: tp.x + 14, y0: tp.y - 32, y1: tp.y - 18 });
+    }
+    boxes.push({ id: 'TITLE', x0: 685, x1: 950, y0: 62, y1: 118 });
+    boxes.push({ id: 'MAKER', x0: 930, x1: 1110, y0: 590, y1: 640 });
+    for (const [x, y] of [[70, 70], [1130, 70], [70, 630], [1130, 630]]) boxes.push({ id: 'HOLE', x0: x - 16, x1: x + 16, y0: y - 16, y1: y + 16 });
+    return boxes;
+  }
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const spotCache = {};
+  // free spots for the kit's mod pads (near the part they modify) and five bend points (spread out)
+  function modSpots(k) {
+    if (spotCache[k.id]) return spotCache[k.id];
+    const taken = layoutBoxes(k);
+    const box = (x, y, r) => ({ x0: x - r, x1: x + r, y0: y - r - 16, y1: y + r });
+    const free = (x, y, r) => { const b = box(x, y, r + 6); return b.x0 > 50 && b.x1 < 1150 && b.y0 > 50 && b.y1 < 650 && !taken.some(t => hit(t, b)); };
+    const cands = [];
+    for (let y = 80; y <= 630; y += 10) for (let x = 80; x <= 1120; x += 10) cands.push([x, y]);
+    const mods = {};
+    const prev = K; K = k;
+    for (const m of k.MODS || []) {
+      const [ref, pad] = m.to.split('.');
+      const [tx, ty] = padPos(ref, pad);
+      let best = null, bd = 1e9;
+      for (const [x, y] of cands) { if (!free(x, y, 18)) continue; const dd = Math.hypot(x - tx, y - ty); if (dd < bd && dd > 40) { bd = dd; best = [x, y]; } }
+      if (best) { mods[m.id] = { x: best[0], y: best[1], tx, ty }; taken.push(box(best[0], best[1], 20)); }
+    }
+    K = prev;
+    const bends = [];
+    let start = cands.find(([x, y]) => free(x, y, 11) && x > 900 && y > 140) || cands.find(([x, y]) => free(x, y, 11));
+    while (bends.length < C.BEND_POINTS && start) {
+      bends.push({ x: start[0], y: start[1] });
+      taken.push(box(start[0], start[1], 14));
+      let far = null, fd = -1;
+      for (const [x, y] of cands) {
+        if (!free(x, y, 11)) continue;
+        const md = Math.min(...bends.map(b => Math.hypot(b.x - x, b.y - y)));
+        if (md > fd) { fd = md; far = [x, y]; }
+      }
+      start = far;
+    }
+    return (spotCache[k.id] = { mods, bends });
+  }
+
+  function wirePath(x1, y1, x2, y2, sag) {
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + (sag == null ? Math.min(60, Math.hypot(x2 - x1, y2 - y1) * 0.25) : sag);
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  function kynar(d, col) {
+    return `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="4.5" transform="translate(2 3)" filter="url(#fSoft)"/>` +
+      `<path d="${d}" fill="none" stroke="${col}" stroke-width="3.2" stroke-linecap="round"/>` +
+      `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1" transform="translate(-.6 -.8)"/>`;
+  }
+  // underground layer: installed mods always, empty mod pads + bend points only in UNDERGROUND mode
+  function underground(boardState, opts) {
+    const k = K, sp = modSpots(k);
+    const mods = boardState.mods || {};
+    let s = '<g id="ug">';
+    for (const m of k.MODS || []) {
+      const spot = sp.mods[m.id]; if (!spot) continue;
+      const on = mods[m.id] != null;
+      if (!on && !opts.underground) continue;
+      s += `<g class="modpad ${on ? 'on' : ''}" data-mod="${m.id}" style="cursor:pointer">`;
+      s += `<circle cx="${spot.x}" cy="${spot.y}" r="26" fill="transparent"/>`;
+      if (!on) {
+        s += `<circle cx="${spot.x}" cy="${spot.y}" r="17" fill="none" stroke="#c48bff" stroke-width="2" stroke-dasharray="5 4" class="pulse"/>`;
+        s += `<circle cx="${spot.x}" cy="${spot.y}" r="6" fill="url(#gGold)"/><circle cx="${spot.x}" cy="${spot.y}" r="2.4" fill="#060708"/>`;
+        s += silkText(spot.x, spot.y - 22, 'MOD', 12, 'middle', 'fill="#c48bff" fill-opacity="1"');
+      } else {
+        const v = +mods[m.id];
+        s += kynar(wirePath(spot.x, spot.y, spot.tx, spot.ty), m.kind === 'wire' ? '#e8c547' : m.kind === 'part' ? '#5fae5a' : '#e07a4a');
+        s += solder(spot.tx, spot.ty, 6) + solder(spot.x, spot.y, 6.5);
+        if (m.kind === 'trim') {
+          s += `<g transform="translate(${spot.x} ${spot.y}) rotate(-6)"><rect x="-13" y="-13" width="26" height="26" rx="2.5" fill="#000" opacity=".5" filter="url(#fSoft)" transform="translate(3 4)"/>` +
+            `<rect x="-13" y="-13" width="26" height="26" rx="2.5" fill="#2f5fb8"/><rect x="-13" y="-13" width="26" height="26" rx="2.5" fill="url(#gBox)" opacity=".7"/>` +
+            `<circle r="7.5" fill="url(#gGold)"/><g transform="rotate(${(-135 + v * 270).toFixed(0)})"><rect x="-1.3" y="-7" width="2.6" height="14" fill="#5a3d0e"/></g>` +
+            `<text x="7" y="11" font-family="Arial" font-size="5" fill="#dfe8ff" opacity=".8">103</text></g>`;
+        } else if (m.kind === 'part') {
+          s += `<g transform="translate(${spot.x} ${spot.y}) rotate(-28)">${drawBody({ kind: 'res', ref: m.id }, { value: '22k' }, rnd(m.id), {})}</g>`;
+        } else {
+          s += `<path d="M${spot.x - 8} ${spot.y + 6} q8 -14 16 0" fill="none" stroke="#e8c547" stroke-width="3"/>`;
+        }
+      }
+      s += '</g>';
+    }
+    // bend wires (always visible once they are there)
+    const cols = ['#d3532f', '#3f8fcf', '#5fae5a', '#e0b13a', '#b35fc8', '#e07a9a'];
+    (boardState.bends || []).forEach((p, i) => {
+      const a = sp.bends[p[0]], b = sp.bends[p[1]]; if (!a || !b) return;
+      s += `<g class="bendwire" data-wire="${i}" style="cursor:pointer">` + kynar(wirePath(a.x, a.y, b.x, b.y, 50), cols[i % cols.length]) + solder(a.x, a.y, 5) + solder(b.x, b.y, 5) + '</g>';
+    });
+    if (opts.underground) sp.bends.forEach((b, i) => {
+      s += `<g class="bend" data-bend="${i}" style="cursor:crosshair"><circle cx="${b.x}" cy="${b.y}" r="20" fill="transparent"/>` +
+        `<circle cx="${b.x}" cy="${b.y}" r="9" fill="url(#gSolder)"/><circle cx="${b.x}" cy="${b.y}" r="3.5" fill="#0a0b0c"/>` +
+        `<circle cx="${b.x}" cy="${b.y}" r="12" fill="none" stroke="#c48bff" stroke-opacity=".9" stroke-width="1.6"/>` +
+        silkText(b.x, b.y - 17, 'B' + (i + 1), 12, 'middle', 'fill="#c48bff" fill-opacity="1"') + '</g>';
+    });
+    return s + '</g>';
+  }
+
   // ---------- whole scene ----------
   // opts: { highlight: Set(ref), selected: ref, d: analysis, probe: node, hot: bool }
   function scene(boardState, opts) {
@@ -485,6 +606,7 @@
     s += '<g id="parts">';
     for (const p of K.PARTS) s += fpGroup(p, boardState, opts);
     s += '</g>';
+    s += underground(boardState, opts);
     s += testpoints(opts.probe);
     s += lamp();
     return s;
@@ -500,7 +622,7 @@
     return `<svg viewBox="${-w / 2} ${-h / 2} ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${opts.noDefs ? '' : `<defs>${defs()}</defs>`}${part(p, st, { pos: 0.5 }, { icon: true })}</svg>`;
   }
 
-  const api = { W, H, BOARD, PADS, FOOT, S, scene, fpGroup, icon, bands, padPos, defs, part, useKit, refLabelPos };
+  const api = { layoutBoxes, modSpots, W, H, BOARD, PADS, FOOT, S, scene, fpGroup, icon, bands, padPos, defs, part, useKit, refLabelPos };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.D1Y = Object.assign(root.D1Y || {}, { art: api });
 })(typeof window !== 'undefined' ? window : globalThis);

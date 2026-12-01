@@ -188,6 +188,17 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 }
 @media (max-width: 980px) { .trig small { display: none; } }
 
+/* underground */
+.tabs button[data-mode="underground"].on { color: #c48bff; box-shadow: inset 0 0 0 1px #4a3366; }
+.forum { font-size: 14px; line-height: 1.5; color: #d9d3c4; border-left: 3px solid #6b4a99; padding: 2px 0 2px 10px; margin: 8px 0; font-style: italic; }
+.ugmod.on { border-color: #6b4a99; }
+.slider { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.slider input { flex: 1; accent-color: #c48bff; }
+.pname { flex: 1; min-width: 120px; background: #101215; border: 1px solid var(--line); color: var(--ink); border-radius: 7px; padding: 7px 9px; font-size: 14px; }
+.preset { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.preset span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs { flex-wrap: wrap; }
+
 </style>
 </head>
 <body>
@@ -196,7 +207,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   <header class="top">
     <div class="logo"><span class="word">D1Y</span><small id="tagline"></small></div>
     <nav class="tabs" id="tabs">
-      <button data-mode="build"></button><button data-mode="test"></button><button data-mode="school"></button><button data-mode="rack"></button>
+      <button data-mode="build"></button><button data-mode="test"></button><button data-mode="school"></button><button data-mode="underground"></button><button data-mode="rack"></button>
     </nav>
     <div class="kits" id="kits"></div>
     <div class="spacer"></div>
@@ -221,14 +232,30 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   </main>
   <footer class="foot" id="foot"></footer>
 </div>
+<input type="file" id="presetFile" accept=".json,application/json" hidden>
 <div class="modal" id="modal" hidden><div class="modalBox"><div id="modalBody"></div><button class="btn" id="modalClose"></button></div></div>
-<script>window.D1Y_VERSION = "0.2.1";</script>
+<script>window.D1Y_VERSION = "0.3.0";</script>
 <script>
 // D1Y – UI texts (English default, German switch).
 (function (root) {
   'use strict';
   const T = {
     tagline: ['DIY SYNTH WORKBENCH', 'DIY-SYNTH-WERKBANK'],
+    underground: ['UNDERGROUND', 'UNDERGROUND'],
+    ugIntro: ['No manual, no warranty. These are mods the DIY scene really does to circuits like this – plus five bend points nobody labelled. Solder in, wire up, break things. You can always pull it out again.', 'Kein Handbuch, keine Garantie. Das sind Mods, die die DIY-Szene wirklich an solchen Schaltungen macht – plus fünf Bend-Punkte, die niemand beschriftet hat. Einlöten, verdrahten, Sachen kaputt machen. Rauslöten geht immer.'],
+    ugLocked: ['Finish building this kit first – then the underground opens.', 'Bau dieses Kit erst fertig – dann öffnet sich der Underground.'],
+    mods: ['Mods', 'Mods'], install: ['Solder in', 'Einlöten'], uninstall: ['Pull out', 'Rauslöten'], amount: ['Trimmer', 'Trimmer'],
+    bends: ['Bend points', 'Bend-Punkte'],
+    bendHelp: ['Drag a wire from one B point to another on the board. Click a wire to pull it. Every kit hides ten different effects.', 'Zieh auf der Platine einen Draht von einem B-Punkt zum anderen. Klick auf einen Draht, um ihn zu ziehen. Jedes Kit versteckt zehn verschiedene Effekte.'],
+    found: ['found', 'gefunden'], warning: ['Careful', 'Vorsicht'],
+    modded: ['MODDED', 'GEMODDET'],
+    presets: ['Presets', 'Presets'], presetName: ['Name', 'Name'], save: ['Save', 'Speichern'], load: ['Load', 'Laden'], del: ['Delete', 'Löschen'],
+    exportP: ['Export file', 'Als Datei'], importP: ['Import file', 'Datei laden'], share: ['Copy share link', 'Link zum Teilen kopieren'],
+    presetHelp: ['A preset keeps everything: cables, patterns, tempo, every knob, every mod and bend wire.', 'Ein Preset merkt sich alles: Kabel, Pattern, Tempo, jeden Regler, jeden Mod und jeden Bend-Draht.'],
+    saved: ['Saved.', 'Gespeichert.'], copied: ['Link copied – paste it anywhere.', 'Link kopiert – überall einfügen.'],
+    loadShared: ['Load this shared patch? It replaces your rack and the settings of your modules.', 'Diesen geteilten Patch laden? Er ersetzt dein Rack und die Einstellungen deiner Module.'],
+    loaded: ['Patch loaded.', 'Patch geladen.'], badPreset: ['That file is not a D1Y preset.', 'Das ist kein D1Y-Preset.'],
+
     build: ['BUILD', 'BAUEN'], test: ['TEST', 'TEST'], school: ['SCHOOL', 'SCHULE'], rack: ['RACK', 'RACK'],
     kits: ['Kits', 'Kits'], soon: ['soon', 'bald'],
     step: ['Step', 'Schritt'], of: ['of', 'von'],
@@ -395,9 +422,29 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     return { placed, ok, val, valOr, pot, potOr, sw, parts: st };
   }
   function newSeed() { return Math.floor(Math.random() * 1e9); }
+  // ---------- UNDERGROUND: mods and circuit bends ----------
+  // board.mods = { modId: knob 0..1 }  (a mod is installed when its key exists)
+  // board.bends = [[a, b], …]  wires between bend points B1…B5
+  const BEND_FX = ['starve', 'ring', 'fold', 'stutter', 'scream', 'octdown', 'crush', 'short', 'warp', 'swell'];
+  const BEND_POINTS = 5;
+  function pairIndex(a, b) { const lo = Math.min(a, b), hi = Math.max(a, b); let i = 0; for (let x = 0; x < BEND_POINTS; x++) for (let y = x + 1; y < BEND_POINTS; y++) { if (x === lo && y === hi) return i; i++; } return -1; }
+  // every kit has its own secret map of which wire does what
+  function bendEffect(kitId, a, b) {
+    const order = BEND_FX.slice();
+    let s = h32('bends|' + kitId);
+    for (let i = order.length - 1; i > 0; i--) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; const j = s % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+    const idx = pairIndex(a, b);
+    return { fx: order[idx], amount: 0.45 + (h32(kitId + 'amt' + idx) % 100) / 180, key: Math.min(a, b) + '-' + Math.max(a, b) };
+  }
+  function isModded(board) { return !!(board && ((board.mods && Object.keys(board.mods).length) || (board.bends && board.bends.length))); }
+
   function analyze(k, board) {
-    const d = k.analyze(helpers(k, board), board);
+    const h = helpers(k, board);
+    const d = k.analyze(h, board);
     d.issues = d.issues || [];
+    d.mods = [];
+    if (board.mods && k.MODS) for (const m of k.MODS) if (board.mods[m.id] != null) { const v = Math.min(1, Math.max(0, +board.mods[m.id])); if (m.apply) m.apply(d, v, h); d.mods.push({ id: m.id, v }); }
+    d.bends = (board.bends || []).filter(p => Array.isArray(p) && p[0] !== p[1]).map(p => bendEffect(k.id, p[0], p[1]));
     return d;
   }
   // common power / trigger block used by every kit (refs J3, C5, C6, R6, D4, J1, C1, R1)
@@ -433,7 +480,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     ]);
   }
 
-  const api = { newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
+  const api = { BEND_FX, BEND_POINTS, bendEffect, pairIndex, isModded, newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { circuit: api });
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -575,6 +622,45 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     return a;
   }
 
+  // ---------- circuit bends: what a wire between two bend points does ----------
+  const BENDS = {
+    starve(a, sr, amt) { // power starve: the chip sputters, holds, gates
+      const hold = Math.round(2 + amt * 10), lfo = 12 + amt * 20; let held = 0;
+      for (let i = 0; i < a.length; i++) {
+        if (i % hold === 0) held = a[i];
+        const gate = Math.sin(2 * Math.PI * lfo * i / sr) > -0.2 ? 1 : 0.15;
+        a[i] = Math.abs(held) < 0.06 * amt ? 0 : held * gate * 1.3;
+      }
+    },
+    ring(a, sr, amt) { const f = 90 + amt * 640; for (let i = 0; i < a.length; i++) a[i] *= Math.sin(2 * Math.PI * f * i / sr) >= 0 ? 1 : -1; },
+    fold(a, sr, amt) { const g = 2 + amt * 5; for (let i = 0; i < a.length; i++) a[i] = Math.sin(a[i] * g * Math.PI / 2) * 0.9; },
+    stutter(a, sr, amt) {
+      const L = Math.round((0.03 + amt * 0.07) * sr), n = 3 + Math.round(amt * 3), src = a.slice(0, L);
+      const out = new Float32Array(a.length);
+      for (let r = 0; r < n; r++) for (let i = 0; i < L && r * L + i < a.length; i++) out[r * L + i] = src[i] * (1 - r * 0.12);
+      for (let i = n * L; i < a.length; i++) out[i] = a[i - (n - 1) * L] || 0;
+      a.set(out);
+    },
+    scream(a, sr, amt) { const D = Math.round((0.002 + amt * 0.008) * sr), fb = 0.8 + amt * 0.12; for (let i = D; i < a.length; i++) a[i] = Math.tanh(a[i] + fb * a[i - D]); },
+    octdown(a) { let st = 1, prev = 0, up = false; for (let i = 0; i < a.length; i++) { const x = a[i]; if (prev <= 0 && x > 0) { up = !up; if (up) st = -st; } prev = x; a[i] = 0.4 * x + 0.75 * Math.abs(x) * st; } },
+    crush(a, sr, amt) { const lv = 3 + Math.round((1 - amt) * 12), dec = 2 + Math.round(amt * 6); let h = 0; for (let i = 0; i < a.length; i++) { if (i % dec === 0) h = Math.round(a[i] * lv) / lv; a[i] = h; } },
+    short(a, sr) { const p = Math.round(sr * 0.02); for (let i = 0; i < a.length; i++) a[i] *= i < p ? 1 : 0.015; },
+    warp(a, sr, amt) {
+      const src = a.slice(); let pos = 0;
+      for (let i = 0; i < a.length; i++) {
+        const t = i / sr; const i0 = Math.floor(pos), fr = pos - i0;
+        a[i] = i0 + 1 < src.length ? src[i0] * (1 - fr) + src[i0 + 1] * fr : 0;
+        pos += Math.max(0.2, 1 + 0.45 * amt * Math.sin(2 * Math.PI * 6.3 * t) + 0.3 * amt * Math.sin(2 * Math.PI * 1.7 * t + 1));
+      }
+    },
+    swell(a) { a.reverse(); const f = Math.min(a.length, 400); for (let i = 0; i < f; i++) a[i] *= i / f; },
+  };
+  function applyBends(k, d, out, sr) {
+    for (const m of d.mods || []) { const def = (k.MODS || []).find(x => x.id === m.id); if (def && def.post) def.post(out, d, sr, DSP, m.v); }
+    for (const b of d.bends || []) if (BENDS[b.fx]) BENDS[b.fx](out, sr, b.amount);
+    if ((d.bends && d.bends.length) || (d.mods && d.mods.length)) { let p = 0; for (const v of out) p = Math.max(p, Math.abs(v)); if (p > 0.95) for (let i = 0; i < out.length; i++) out[i] *= 0.95 / p; }
+  }
+
   // node: test point name, 'jack', or 'auto' (furthest working point, d.reach)
   // opts.hitSeed: which "take" this is (every trigger in the app passes a new one)
   // opts.clean: true = the ideal circuit without analog life (used for analysis)
@@ -586,6 +672,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const seed = opts.hitSeed == null ? 1234 : opts.hitSeed;
     const dd = opts.clean ? d : drift(d, seed);
     const out = k.render(dd, node, Object.assign({ sampleRate: sr }, opts), DSP);
+    if (node === 'jack') applyBends(k, dd, out, sr);
     if (d.hum && d.chip && node !== (k.TESTPOINTS[0] && k.TESTPOINTS[0].node)) hum(out, sr, opts.seed);
     if (!opts.clean) analogize(out, sr, seed, dd);
     return out;
@@ -618,7 +705,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   }
 
   const DSP = { SR, rng, pulse, svf, ring, noise, env, normalise, fadeOut, softClip, hum, seconds };
-  const api = Object.assign({ renderHit, drift, analogize, peak, rms, zcFreq, decayTime, brightness }, { DSP });
+  const api = Object.assign({ BENDS, renderHit, drift, analogize, peak, rms, zcFreq, decayTime, brightness }, { DSP });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { synth: api });
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -718,7 +805,12 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (node === 'trig') { for (let i = 0; i < len; i++) out[i] = p[i] * 0.85; return out; }
     if (!d.res) return out;
     const f = i => d.f0 * (1 + (d.punch || 0) * Math.exp(-(i / sr) / Math.max(1e-4, d.punchTau || 1e-4)));
-    const res = X.normalise(X.ring(p, f, d.tau, sr), 0.9);
+    let ex = p;
+    if (d.noiseIn) { // audio-in mod: noise bursts shoved into the resonator
+      ex = new Float32Array(len); const n = X.noise(len, 77), e = X.env(len, 0.12, 0.002, sr);
+      for (let i = 0; i < len; i++) ex[i] = p[i] + n[i] * e[i] * d.noiseIn * 0.6;
+    }
+    const res = X.normalise(X.ring(ex, f, d.tau, sr), 0.9);
     if (node === 'res') return X.fadeOut(res, sr);
     if (!d.drvStage) return out;
     const g = d.drive;
@@ -872,10 +964,27 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       why: L('Bigger C1 = longer, softer spike: B has less click and a rounder attack.', 'Größeres C1 = längere, weichere Spitze: B hat weniger Klick und einen runderen Anfang.') },
   ];
 
+  // UNDERGROUND – mods the DIY scene really does to this kind of kick
+  const MODS = [
+    { id: 'k-decay', kind: 'trim', to: 'R2.2', title: L('Infinite decay', 'Endlos-Decay'),
+      note: L('The most famous kick mod of all: a trimmer across the feedback resistor. Turn it up and the decay gets longer and longer – until the resonator never stops and just hums forever.', 'Der berühmteste Kick-Mod überhaupt: ein Trimmer parallel zum Rückkopplungs-Widerstand. Dreh auf, und der Ausklang wird länger und länger – bis der Resonator nie mehr aufhört und einfach ewig brummt.'),
+      warn: L('Self-oscillation is pure sub bass. Mind your speakers.', 'Selbstoszillation ist reiner Sub-Bass. Pass auf deine Boxen auf.'),
+      apply: (d, v) => { if (!d.res) return; d.tau = v > 0.85 ? 20 : d.tau * (1.6 + v * 7); d.selfOsc = v > 0.85; } },
+    { id: 'k-tune', kind: 'trim', to: 'R3.2', title: L('Wide tune', 'Weiter Stimmbereich'),
+      note: L('Swap the tuning resistor for a bigger pot and the kick goes from sub rumble to tom. Builders notice it loses some weight when tuned very low – that is real physics, not a bug.', 'Tausch den Stimm-Widerstand gegen ein größeres Poti, und die Kick geht vom Sub-Grollen bis zur Tom. Wer das baut, merkt: Ganz tief verliert sie etwas Wucht – das ist echte Physik, kein Fehler.'),
+      apply: (d, v) => { d.f0 *= Math.pow(2, (v - 0.5) * 2.6); } },
+    { id: 'k-audio', kind: 'wire', to: 'C1.2', title: L('Audio into the resonator', 'Audio in den Resonator'),
+      note: L('Modders route outside sound straight into the circuit. Here a noise burst hits the bridged-T on every trigger: the kick turns into a tuned, breathy thump.', 'Modder schicken fremden Sound direkt in die Schaltung. Hier trifft bei jedem Trigger ein Rauschstoß den Bridged-T: Die Kick wird zum gestimmten, hauchigen Wumms.'),
+      apply: (d, v) => { d.noiseIn = 0.3 + v; } },
+    { id: 'k-accent', kind: 'part', to: 'R7.2', title: L('Hot accent', 'Heißer Akzent'),
+      note: L('A smaller resistor on the trigger and more gain into the drive stage: more click, more push. The classic "make it louder in the club" mod.', 'Ein kleinerer Widerstand am Trigger und mehr Verstärkung in die Drive-Stufe: mehr Klick, mehr Druck. Der Klassiker „mach sie im Club lauter“.'),
+      apply: (d, v) => { d.pulseTau *= 0.5; d.drive *= 1.5 + v * 2; d.punch = (d.punch || 0) + v; } },
+  ];
+
   C.register({
     id: 'kick', name: 'KICK', sub: 'BRIDGED-T DRUM VOICE', title: L('Kick drum', 'Bassdrum'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.5, RV3: 0.5, RV4: 0.2 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.res ? `${Math.round(d.f0)} Hz` : '',
     stats: d => [[d.res ? Math.round(d.f0) : '–', 'HZ'], [d.res ? d.tau.toFixed(2) : '–', 'DECAY S'], [d.punchOn ? d.punch.toFixed(1) : '0', 'PUNCH'], [d.drvStage ? d.drive.toFixed(1) + '×' : '–', 'DRIVE']],
     rack: { w: 150, knobs: [['RV1', 'TUNE'], ['RV2', 'DECAY'], ['RV3', 'PUNCH'], ['RV4', 'DRIVE']] },
@@ -1119,10 +1228,23 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       why: L('f = 1 / (2π · 10 kΩ · 4.7 nF) = 1 / (2π · 47 µs) ≈ 3.4 kHz.', 'f = 1 / (2π · 10 kΩ · 4,7 nF) = 1 / (2π · 47 µs) ≈ 3,4 kHz.') },
   ];
 
+  const MODS = [
+    { id: 's-tune', kind: 'trim', to: 'R3.2', title: L('Snare tune mod', 'Snare-Stimm-Mod'),
+      note: L('A classic on old drum boxes: the body pitch resistor becomes a big pot with a trimmer. From fat 70s snare to tiny rimshot.', 'Ein Klassiker an alten Drumboxen: Der Widerstand für die Kesseltonhöhe wird ein großes Poti mit Trimmer. Von der fetten 70er-Snare bis zum winzigen Rimshot.'),
+      apply: (d, v) => { const m = Math.pow(2, (v - 0.5) * 2.2); d.f1 *= m; d.f2 *= m; d.f0 = d.f1; } },
+    { id: 's-gate', kind: 'wire', to: 'Q3.C', title: L('VCA bypass', 'VCA-Brücke'),
+      note: L('One wire around the noise VCA and the snares never close. Endless hiss on every hit – industrial, trashy, perfect for noise breaks.', 'Ein Draht um den Rausch-VCA, und der Teppich schließt nie. Endloses Rauschen bei jedem Schlag – industriell, trashig, perfekt für Noise-Breaks.'),
+      warn: L('Loud and bright. Ears first.', 'Laut und hell. Ohren zuerst.'),
+      apply: (d, v) => { if (d.snapEnv) d.tauNoise = 0.6 + v * 2; } },
+    { id: 's-metal', kind: 'part', to: 'C7.2', title: L('Metal body', 'Metall-Kessel'),
+      note: L('Bodge a small cap across the second resonator: its tone jumps far above the first and rings longer. The snare starts sounding like a hit pipe.', 'Ein kleiner Kondensator quer über den zweiten Resonator: Sein Ton springt weit über den ersten und klingt länger. Die Snare klingt plötzlich wie ein angeschlagenes Rohr.'),
+      apply: (d, v) => { d.f2 = d.f1 * (2.2 + v * 1.4); d.tauBody *= 2 + v * 3; } },
+  ];
+
   C.register({
     id: 'snare', name: 'SNARE', sub: 'BODY + NOISE DRUM VOICE', title: L('Snare drum', 'Snare'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.4, RV3: 0.55, RV4: 0.5 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.body ? `${Math.round(d.f1)} Hz` : '',
     stats: d => [[d.body ? Math.round(d.f1) : '–', 'HZ'], [d.snapEnv ? d.tauNoise.toFixed(2) : '–', 'SNARES S'], [d.snap ? (d.hpf / 1000).toFixed(1) + 'k' : '–', 'TONE HZ'], [d.snappy.toFixed(1), 'SNAPPY']],
     rack: { w: 150, knobs: [['RV1', 'TUNE'], ['RV2', 'DECAY'], ['RV3', 'SNAPPY'], ['RV4', 'TONE']] },
@@ -1225,12 +1347,12 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     return d;
   }
 
-  function squares(len, freqs, sr) {
+  function squares(len, freqs, sr, liquid) {
     const out = new Float32Array(len);
     freqs.forEach((f, k) => {
       // real 40106 oscillators: duty cycle never exactly 50 %, a little thermal drift
       let ph = (k * 0.137) % 1; const inc = f / sr; const duty = 0.5 + 0.035 * Math.sin(k * 12.9898 + f);
-      for (let i = 0; i < len; i++) { out[i] += ph < duty ? 1 : -1; ph += inc * (1 + 0.002 * Math.sin(i / sr * (1.3 + k * 0.7))); if (ph >= 1) ph -= 1; }
+      for (let i = 0; i < len; i++) { out[i] += ph < duty ? 1 : -1; ph += inc * (1 + 0.002 * Math.sin(i / sr * (1.3 + k * 0.7)) + (liquid || 0) * 0.35 * Math.sin(2 * Math.PI * (2.3 + k * 0.9) * i / sr + k)); if (ph >= 1) ph -= 1; }
     });
     for (let i = 0; i < len; i++) out[i] /= Math.max(1, freqs.length);
     return out;
@@ -1243,7 +1365,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const out = new Float32Array(len);
     if (node === 'trig') { if (d.pulse) { const p = X.pulse(len, d.pulseTau, sr); for (let i = 0; i < len; i++) out[i] = p[i] * 0.85; } return out; }
     if (!d.oscN) return out;
-    const sq = squares(len, d.freqs, sr);
+    const sq = squares(len, d.freqs, sr, d.liquid);
     if (node === 'osc') { for (let i = 0; i < len; i++) out[i] = sq[i] * 0.6; return out; }
     if (!d.filt) return out;
     let f = X.svf(sq, d.bpf, 1.6, 'bp', sr);
@@ -1341,10 +1463,22 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       why: L('It is a low-pass and a high-pass at once – only the band in between survives.', 'Er ist Tiefpass und Hochpass zugleich – nur das Band dazwischen überlebt.') },
   ];
 
+  const MODS = [
+    { id: 'h-liquid', kind: 'trim', to: 'R12.2', title: L('Liquid hats', 'Flüssige Hi-Hats'),
+      note: L('Old DIY-forum favourite: slow wobble into the 40106 oscillators. The metal melts – every hit sounds like it is under water.', 'Alter Favorit aus den DIY-Foren: langsames Wabern in die 40106-Oszillatoren. Das Metall schmilzt – jeder Schlag klingt wie unter Wasser.'),
+      apply: (d, v) => { d.liquid = 0.15 + v * 0.85; } },
+    { id: 'h-unison', kind: 'wire', to: 'U1.13', title: L('One pitch for all six', 'Alle sechs auf einem Ton'),
+      note: L('Tie the six oscillators together and they lock to one note. No more metal – suddenly it is a chiptune blip.', 'Verbinde die sechs Oszillatoren, und sie rasten auf einen Ton ein. Kein Metall mehr – plötzlich ein Chiptune-Blip.'),
+      apply: (d, v) => { if (d.freqs.length) { const f = d.freqs[0] * (1 + v); d.freqs = d.freqs.map((_, i) => f * (1 + i * 0.002)); } } },
+    { id: 'h-wash', kind: 'trim', to: 'R10.2', title: L('Endless wash', 'Endloses Rauschen'),
+      note: L('A trimmer in series with the decay resistor: the open hat turns into a crash, then into a wash that never ends.', 'Ein Trimmer in Reihe zum Decay-Widerstand: Die offene Hi-Hat wird zum Crash, dann zu einem Rauschen ohne Ende.'),
+      apply: (d, v) => { d.tau *= 1.6 + v * 10; } },
+  ];
+
   C.register({
     id: 'hats', name: 'HATS', sub: '6-OSCILLATOR METAL VOICE', title: L('Hi-hat', 'Hi-Hat'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.35, RV3: 0.55, SW1: 0 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.filt ? `${(d.bpf / 1000).toFixed(1)} kHz` : d.oscN ? `${d.oscN} osc` : '',
     stats: d => [[d.oscN, 'OSC'], [d.filt ? (d.bpf / 1000).toFixed(1) + 'k' : '–', 'BAND HZ'], [d.env ? d.tau.toFixed(2) : '–', 'DECAY S'], [d.open ? 'OPEN' : 'CLOSED', 'SW1']],
     rack: { w: 150, knobs: [['RV1', 'TUNE'], ['RV2', 'DECAY'], ['RV3', 'TONE']], toggle: ['SW1', 'OPEN'] },
@@ -1463,8 +1597,9 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const e = X.env(len, d.tau, 0.0008, sr);
     let pc = 0, pm = 0;
     for (let i = 0; i < len; i++) {
-      const sweep = 1 + 0.35 * Math.exp(-(i / sr) / 0.015);
-      const m = d.link ? Math.sin(2 * Math.PI * pm) * d.index * (0.25 + 0.75 * e[i]) : 0;
+      const sweep = 1 + (d.sweep || 0.35) * Math.exp(-(i / sr) / (d.sweep ? 0.03 : 0.015));
+      const ie = d.revIndex ? 1 - e[i] : e[i];
+      const m = d.link ? Math.sin(2 * Math.PI * pm) * d.index * (0.25 + 0.75 * ie) : 0;
       out[i] = Math.sin(2 * Math.PI * pc + m) * e[i];
       pc += d.fc * sweep / sr; if (pc > 1) pc -= 1;
       pm += (d.fm || 0) * sweep / sr; if (pm > 1) pm -= 1;
@@ -1556,10 +1691,22 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       why: L('Fewer modulation = fewer sidebands. As the envelope falls, the index falls – the clang melts into a sine.', 'Weniger Modulation = weniger Seitenbänder. Fällt die Hüllkurve, fällt der Index – das Scheppern schmilzt zum Sinus.') },
   ];
 
+  const MODS = [
+    { id: 'f-feedback', kind: 'wire', to: 'U3.2', title: L('Feedback FM', 'Feedback-FM'),
+      note: L('Wire the carrier back into the modulator: the two push each other. More index, a crooked ratio – snarling, metallic, aggressive.', 'Führ den Träger zurück in den Modulator: Die beiden schaukeln sich gegenseitig hoch. Mehr Index, ein schiefes Verhältnis – knurrend, metallisch, aggressiv.'),
+      apply: (d, v) => { if (d.link) { d.index *= 1.8 + v * 1.5; d.fm *= 1.37; d.ratio = d.fm / d.fc; } } },
+    { id: 'f-reverse', kind: 'wire', to: 'C3.1', title: L('Reverse index', 'Umgedrehter Index'),
+      note: L('Invert the envelope that drives the FM depth: the hit starts pure and gets brighter and harsher as it fades. Sounds backwards, but it is not.', 'Dreh die Hüllkurve um, die die FM-Tiefe steuert: Der Schlag startet rein und wird beim Ausklingen heller und härter. Klingt rückwärts, ist es aber nicht.'),
+      apply: (d) => { d.revIndex = true; } },
+    { id: 'f-drop', kind: 'trim', to: 'U1.3', title: L('Laser drop', 'Laser-Drop'),
+      note: L('A trimmer on the pitch sweep: from a tiny thock to a full laser zap that falls octaves in a few milliseconds.', 'Ein Trimmer am Pitch-Sweep: vom winzigen Tock bis zum Laser-Zap, der in ein paar Millisekunden Oktaven fällt.'),
+      apply: (d, v) => { d.sweep = 0.5 + v * 7; } },
+  ];
+
   C.register({
     id: 'fm', name: 'FM DRUM', sub: '2-OPERATOR FM VOICE', title: L('FM drum', 'FM-Trommel'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.3, RV3: 0.4, RV4: 0.4 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.car ? `${Math.round(d.fc)} Hz${d.link ? ' · ' + d.ratio.toFixed(2) + ':1' : ''}` : '',
     stats: d => [[d.car ? Math.round(d.fc) : '–', 'HZ'], [d.ratio ? d.ratio.toFixed(2) : '–', 'RATIO'], [d.link ? d.index.toFixed(1) : '0', 'FM INDEX'], [d.env ? d.tau.toFixed(2) : '–', 'DECAY S']],
     rack: { w: 150, knobs: [['RV1', 'PITCH'], ['RV2', 'RATIO'], ['RV3', 'FM'], ['RV4', 'DECAY']] },
@@ -1691,7 +1838,12 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const r = X.rng(9);
     const ticks = [];
     let t = 0.01;
-    for (let k = 0; t < len / sr; k++) { ticks.push([t, k % 4]); t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1 + 0.006 * r()); }
+    for (let k = 0; t < len / sr; k++) {
+      const swing = d.swing && k % 2 === 1 ? stepLen * d.swing * 0.5 : 0;
+      if (!(d.skip && r() * 0.5 + 0.5 < d.skip * 0.6)) ticks.push([t + swing, k % 4]);
+      t += stepLen * (d.jitter ? 1 + 0.25 * r() : 1 + 0.006 * r());
+    }
+    if (d.ratchet) { const extra = []; ticks.forEach(([tt, s]) => { if (d.pattern[s]) { extra.push([tt + stepLen / 3, s, true], [tt + 2 * stepLen / 3, s, true]); } }); ticks.push(...extra); ticks.sort((a, b) => a[0] - b[0]); }
     const click = (at, amp) => { const i0 = Math.round(at * sr); for (let i = 0; i < Math.round(sr * 0.004) && i0 + i < len; i++) out[i0 + i] += amp * Math.exp(-i / (sr * 0.0006)); };
     if (node === 'clock') { ticks.forEach(([tt]) => click(tt, 0.8)); return out; }
     if (!d.seq) return out;
@@ -1801,10 +1953,22 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       why: L('A cap passes changes (audio) but not steady voltage. Any DC offset from the op-amp stays behind.', 'Ein Kondensator lässt Änderungen (Audio) durch, aber keine feste Spannung. Ein Gleichspannungs-Versatz vom OpAmp bleibt zurück.') },
   ];
 
+  const MODS = [
+    { id: 'q-swing', kind: 'trim', to: 'U1.5', title: L('Swing', 'Swing'),
+      note: L('Pull the 555 a little on every second tick: straight sixteenths start to shuffle. The cheapest groove upgrade there is.', 'Zieh den 555 bei jedem zweiten Tick ein bisschen nach hinten: Aus geraden Sechzehnteln wird ein Shuffle. Das billigste Groove-Upgrade überhaupt.'),
+      apply: (d, v) => { d.swing = 0.15 + v * 0.55; } },
+    { id: 'q-ratchet', kind: 'wire', to: 'U2.1', title: L('Ratchets', 'Ratchets'),
+      note: L('A second clock into the shift register: every active step fires three times. Instant trap rolls and machine-gun kicks.', 'Ein zweiter Takt ins Schieberegister: Jeder aktive Schritt feuert dreimal. Sofort Trap-Rolls und Maschinengewehr-Kicks.'),
+      apply: (d) => { d.ratchet = true; } },
+    { id: 'q-skip', kind: 'trim', to: 'C3.1', title: L('Noisy clock', 'Rauschender Takt'),
+      note: L('Feed a bit of noise into the 555 control pin: some ticks just do not happen. Generative chaos – the pattern never repeats exactly.', 'Ein bisschen Rauschen an den Control-Pin des 555: Manche Ticks passieren einfach nicht. Generatives Chaos – das Pattern wiederholt sich nie genau.'),
+      apply: (d, v) => { d.skip = 0.1 + v * 0.8; } },
+  ];
+
   C.register({
     id: 'seq', name: 'SEQ+MIX', sub: 'CLOCK · 4 STEPS · MIXER', title: L('Sequencer + mixer', 'Sequencer + Mixer'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.75, RV3: 0.6, RV4: 0.7, RV5: 0.7, SW1: 1, SW2: 0, SW3: 1, SW4: 0 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, loop: true,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS, loop: true,
     readout: d => d.clk ? `${Math.round(d.bpm)} BPM` : '',
     stats: d => [[d.clk ? Math.round(d.bpm) : '–', 'BPM'], [d.clk ? d.rate.toFixed(1) : '–', 'TICKS/S'], [d.pattern.map(x => x ? '●' : '○').join(''), 'STEPS'], [d.mixer ? 'OK' : d.mixClip ? 'CLIP' : '–', 'MIXER']],
     rack: { w: 0 },
@@ -2289,6 +2453,127 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     return s + '</g>';
   }
 
+  // ---------- layout boxes (parts, labels, test points, fixed zones) ----------
+  // Used to place mod pads and bend points on free board space, and by the tests.
+  function layoutBoxes(k) {
+    const boxes = [];
+    for (const p of k.PARTS) {
+      const f = FOOT[p.kind].map(v => v * S);
+      const v = Math.abs(p.rot % 180) === 90;
+      const lead = (p.kind === 'res' || p.kind === 'diode') ? 36 * S + 6 : 0;
+      let w = (v ? f[1] : f[0]) / 2, h = (v ? f[0] : f[1]) / 2;
+      if (lead) { if (v) h = Math.max(h, lead); else w = Math.max(w, lead); }
+      if (p.kind === 'pot') h += 12;
+      if (p.kind.startsWith('dip')) h = 30;
+      boxes.push({ id: p.ref, x0: p.x - w, x1: p.x + w, y0: p.y - h, y1: p.y + h });
+      const [lx, ly] = refLabelPos(p);
+      boxes.push({ id: p.ref + '-label', own: p.ref, x0: lx - p.ref.length * 5, x1: lx + p.ref.length * 5, y0: ly - 12, y1: ly + 2 });
+      if (p.label && (p.kind === 'pot' || p.kind === 'jack' || p.kind === 'toggle')) {
+        const ty = p.kind === 'pot' ? p.y - 50 : p.y - 42, sz = p.kind === 'pot' ? 6 : 5;
+        boxes.push({ id: p.ref + '-name', own: p.ref, x0: p.x - p.label.length * sz, x1: p.x + p.label.length * sz, y0: ty - 14, y1: ty + 2 });
+      }
+    }
+    for (const tp of k.TESTPOINTS) {
+      boxes.push({ id: tp.ref, x0: tp.x - 15, x1: tp.x + 15, y0: tp.y - 15, y1: tp.y + 15 });
+      boxes.push({ id: tp.ref + '-label', own: tp.ref, x0: tp.x - 14, x1: tp.x + 14, y0: tp.y - 32, y1: tp.y - 18 });
+    }
+    boxes.push({ id: 'TITLE', x0: 685, x1: 950, y0: 62, y1: 118 });
+    boxes.push({ id: 'MAKER', x0: 930, x1: 1110, y0: 590, y1: 640 });
+    for (const [x, y] of [[70, 70], [1130, 70], [70, 630], [1130, 630]]) boxes.push({ id: 'HOLE', x0: x - 16, x1: x + 16, y0: y - 16, y1: y + 16 });
+    return boxes;
+  }
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const spotCache = {};
+  // free spots for the kit's mod pads (near the part they modify) and five bend points (spread out)
+  function modSpots(k) {
+    if (spotCache[k.id]) return spotCache[k.id];
+    const taken = layoutBoxes(k);
+    const box = (x, y, r) => ({ x0: x - r, x1: x + r, y0: y - r - 16, y1: y + r });
+    const free = (x, y, r) => { const b = box(x, y, r + 6); return b.x0 > 50 && b.x1 < 1150 && b.y0 > 50 && b.y1 < 650 && !taken.some(t => hit(t, b)); };
+    const cands = [];
+    for (let y = 80; y <= 630; y += 10) for (let x = 80; x <= 1120; x += 10) cands.push([x, y]);
+    const mods = {};
+    const prev = K; K = k;
+    for (const m of k.MODS || []) {
+      const [ref, pad] = m.to.split('.');
+      const [tx, ty] = padPos(ref, pad);
+      let best = null, bd = 1e9;
+      for (const [x, y] of cands) { if (!free(x, y, 18)) continue; const dd = Math.hypot(x - tx, y - ty); if (dd < bd && dd > 40) { bd = dd; best = [x, y]; } }
+      if (best) { mods[m.id] = { x: best[0], y: best[1], tx, ty }; taken.push(box(best[0], best[1], 20)); }
+    }
+    K = prev;
+    const bends = [];
+    let start = cands.find(([x, y]) => free(x, y, 11) && x > 900 && y > 140) || cands.find(([x, y]) => free(x, y, 11));
+    while (bends.length < C.BEND_POINTS && start) {
+      bends.push({ x: start[0], y: start[1] });
+      taken.push(box(start[0], start[1], 14));
+      let far = null, fd = -1;
+      for (const [x, y] of cands) {
+        if (!free(x, y, 11)) continue;
+        const md = Math.min(...bends.map(b => Math.hypot(b.x - x, b.y - y)));
+        if (md > fd) { fd = md; far = [x, y]; }
+      }
+      start = far;
+    }
+    return (spotCache[k.id] = { mods, bends });
+  }
+
+  function wirePath(x1, y1, x2, y2, sag) {
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + (sag == null ? Math.min(60, Math.hypot(x2 - x1, y2 - y1) * 0.25) : sag);
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  function kynar(d, col) {
+    return `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="4.5" transform="translate(2 3)" filter="url(#fSoft)"/>` +
+      `<path d="${d}" fill="none" stroke="${col}" stroke-width="3.2" stroke-linecap="round"/>` +
+      `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1" transform="translate(-.6 -.8)"/>`;
+  }
+  // underground layer: installed mods always, empty mod pads + bend points only in UNDERGROUND mode
+  function underground(boardState, opts) {
+    const k = K, sp = modSpots(k);
+    const mods = boardState.mods || {};
+    let s = '<g id="ug">';
+    for (const m of k.MODS || []) {
+      const spot = sp.mods[m.id]; if (!spot) continue;
+      const on = mods[m.id] != null;
+      if (!on && !opts.underground) continue;
+      s += `<g class="modpad ${on ? 'on' : ''}" data-mod="${m.id}" style="cursor:pointer">`;
+      s += `<circle cx="${spot.x}" cy="${spot.y}" r="26" fill="transparent"/>`;
+      if (!on) {
+        s += `<circle cx="${spot.x}" cy="${spot.y}" r="17" fill="none" stroke="#c48bff" stroke-width="2" stroke-dasharray="5 4" class="pulse"/>`;
+        s += `<circle cx="${spot.x}" cy="${spot.y}" r="6" fill="url(#gGold)"/><circle cx="${spot.x}" cy="${spot.y}" r="2.4" fill="#060708"/>`;
+        s += silkText(spot.x, spot.y - 22, 'MOD', 12, 'middle', 'fill="#c48bff" fill-opacity="1"');
+      } else {
+        const v = +mods[m.id];
+        s += kynar(wirePath(spot.x, spot.y, spot.tx, spot.ty), m.kind === 'wire' ? '#e8c547' : m.kind === 'part' ? '#5fae5a' : '#e07a4a');
+        s += solder(spot.tx, spot.ty, 6) + solder(spot.x, spot.y, 6.5);
+        if (m.kind === 'trim') {
+          s += `<g transform="translate(${spot.x} ${spot.y}) rotate(-6)"><rect x="-13" y="-13" width="26" height="26" rx="2.5" fill="#000" opacity=".5" filter="url(#fSoft)" transform="translate(3 4)"/>` +
+            `<rect x="-13" y="-13" width="26" height="26" rx="2.5" fill="#2f5fb8"/><rect x="-13" y="-13" width="26" height="26" rx="2.5" fill="url(#gBox)" opacity=".7"/>` +
+            `<circle r="7.5" fill="url(#gGold)"/><g transform="rotate(${(-135 + v * 270).toFixed(0)})"><rect x="-1.3" y="-7" width="2.6" height="14" fill="#5a3d0e"/></g>` +
+            `<text x="7" y="11" font-family="Arial" font-size="5" fill="#dfe8ff" opacity=".8">103</text></g>`;
+        } else if (m.kind === 'part') {
+          s += `<g transform="translate(${spot.x} ${spot.y}) rotate(-28)">${drawBody({ kind: 'res', ref: m.id }, { value: '22k' }, rnd(m.id), {})}</g>`;
+        } else {
+          s += `<path d="M${spot.x - 8} ${spot.y + 6} q8 -14 16 0" fill="none" stroke="#e8c547" stroke-width="3"/>`;
+        }
+      }
+      s += '</g>';
+    }
+    // bend wires (always visible once they are there)
+    const cols = ['#d3532f', '#3f8fcf', '#5fae5a', '#e0b13a', '#b35fc8', '#e07a9a'];
+    (boardState.bends || []).forEach((p, i) => {
+      const a = sp.bends[p[0]], b = sp.bends[p[1]]; if (!a || !b) return;
+      s += `<g class="bendwire" data-wire="${i}" style="cursor:pointer">` + kynar(wirePath(a.x, a.y, b.x, b.y, 50), cols[i % cols.length]) + solder(a.x, a.y, 5) + solder(b.x, b.y, 5) + '</g>';
+    });
+    if (opts.underground) sp.bends.forEach((b, i) => {
+      s += `<g class="bend" data-bend="${i}" style="cursor:crosshair"><circle cx="${b.x}" cy="${b.y}" r="20" fill="transparent"/>` +
+        `<circle cx="${b.x}" cy="${b.y}" r="9" fill="url(#gSolder)"/><circle cx="${b.x}" cy="${b.y}" r="3.5" fill="#0a0b0c"/>` +
+        `<circle cx="${b.x}" cy="${b.y}" r="12" fill="none" stroke="#c48bff" stroke-opacity=".9" stroke-width="1.6"/>` +
+        silkText(b.x, b.y - 17, 'B' + (i + 1), 12, 'middle', 'fill="#c48bff" fill-opacity="1"') + '</g>';
+    });
+    return s + '</g>';
+  }
+
   // ---------- whole scene ----------
   // opts: { highlight: Set(ref), selected: ref, d: analysis, probe: node, hot: bool }
   function scene(boardState, opts) {
@@ -2300,6 +2585,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     s += '<g id="parts">';
     for (const p of K.PARTS) s += fpGroup(p, boardState, opts);
     s += '</g>';
+    s += underground(boardState, opts);
     s += testpoints(opts.probe);
     s += lamp();
     return s;
@@ -2315,7 +2601,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     return `<svg viewBox="${-w / 2} ${-h / 2} ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${opts.noDefs ? '' : `<defs>${defs()}</defs>`}${part(p, st, { pos: 0.5 }, { icon: true })}</svg>`;
   }
 
-  const api = { W, H, BOARD, PADS, FOOT, S, scene, fpGroup, icon, bands, padPos, defs, part, useKit, refLabelPos };
+  const api = { layoutBoxes, modSpots, W, H, BOARD, PADS, FOOT, S, scene, fpGroup, icon, bands, padPos, defs, part, useKit, refLabelPos };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.D1Y = Object.assign(root.D1Y || {}, { art: api });
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2731,6 +3017,13 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       const locked = !!st.locked[m.id];
       s += panel(Object.assign({}, m, { title: st.titles[m.id] || m.title, sub: st.subs[m.id] || m.sub || '' }), locked);
       if (locked) continue;
+      if (st.modded && st.modded[m.id]) {
+        // a strip of yellow tape, written on with a marker
+        const tx = m.x + m.w / 2, ty = 132, rot = ((hash(m.id) % 9) - 4) * 1.2;
+        s += `<g transform="translate(${tx} ${ty}) rotate(${rot})"><rect x="-38" y="-11" width="76" height="22" fill="#000" opacity=".35" filter="url(#rSoft)" transform="translate(2 3)"/>` +
+          `<path d="M-38 -11 L36 -11 L38 -7 L36 -2 L38 3 L36 11 L-38 11 L-36 6 L-38 1 L-36 -4 Z" fill="#e8c547" opacity=".92"/>` +
+          `<text x="0" y="5" font-family="'Comic Sans MS', 'Segoe Print', cursive" font-weight="700" font-size="13" fill="#1a1a1a" text-anchor="middle" transform="rotate(-2)">MODDED</text></g>`;
+      }
       const ink = m.look === 'alu' ? '#1c1f23' : '#ece6d6';
       const knobs = m.slots ? (st.voiceKnobs[m.id] || []).map((k, i) => ({ id: m.id + '.' + k[0], x: m.slots[i][0], y: m.slots[i][1], r: 21, label: k[1], cap: m.knobCol[i], line: m.lines[i] })) : m.knobs;
       for (const k of knobs) s += knob(k, st.knob(k.id), ink);
@@ -2814,7 +3107,8 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     for (const r in k.POTS) if (st.builds[k.id].board.pots[r] == null) st.builds[k.id].board.pots[r] = k.POTS[r];
   }
   if (!C.kit(st.kit)) st.kit = 'kick';
-  if (!['build', 'test', 'school', 'rack'].includes(st.mode)) st.mode = 'build';
+  if (!['build', 'test', 'school', 'rack', 'underground'].includes(st.mode)) st.mode = 'build';
+  st.found = load('found', {});
   if (!st.rack || !Array.isArray(st.rack.lanes)) {
     const four = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], back = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], off = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0], fm = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0];
     st.rack = { bpm: 122, vol: 0.8, lane: 0, lanes: [four, back, off, fm].map(a => a.map(Boolean)), cables: [], colN: 0, borrowed: {}, boards: {} };
@@ -2853,6 +3147,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
   function taskKey() { return st.kit + ':' + (st.tasks[st.kit] || ''); }
   function curBoard() { return st.mode === 'test' && st.tasks[st.kit] ? st.taskBoards[taskKey()] : build().board; }
+  const UG = () => st.mode === 'underground';
   function curTask() { return T.find(st.kit, st.tasks[st.kit]); }
   const icons = {};
   function icon(kind, value) { const k = kind + '|' + value; return icons[k] || (icons[k] = A.icon(kind, value, { noDefs: true })); }
@@ -2866,7 +3161,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     document.documentElement.lang = i18n.getLang();
     $('tagline').textContent = t('tagline');
     document.querySelectorAll('#tabs button').forEach(b => { b.textContent = t(b.dataset.mode); b.classList.toggle('on', b.dataset.mode === st.mode); });
-    const showKit = st.mode === 'build' || st.mode === 'test';
+    const showKit = st.mode === 'build' || st.mode === 'test' || st.mode === 'underground';
     $('kits').innerHTML = C.kits().map(k => `<button class="kit ${showKit && k.id === st.kit ? 'on' : ''}" data-kit="${k.id}">${k.name}${st.builds[k.id].done ? ' ✓' : ''}</button>`).join('');
     $('langBtn').textContent = i18n.getLang() === 'de' ? 'EN' : 'DE';
     $('trigHint').textContent = t('trigHint');
@@ -2878,7 +3173,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     benchBoards();
     const m = st.mode;
     const show = (id, on) => $(id).toggleAttribute('hidden', !on); // SVG elements have no .hidden property
-    show('board', m === 'build' || m === 'test');
+    show('board', m === 'build' || m === 'test' || m === 'underground');
     show('rack', m === 'rack');
     show('schoolStage', m === 'school');
     show('bench', m !== 'school');
@@ -2887,6 +3182,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (m === 'build') { renderBoard(); renderBuildSide(); }
     else if (m === 'test') { if (!st.tasks[st.kit]) selectTask(firstOpenTask(), true); renderBoard(); renderTestSide(); }
     else if (m === 'school') { renderSchool(); }
+    else if (m === 'underground') { renderBoard(); renderUndergroundSide(); }
     else if (m === 'rack') { renderRack(); renderRackSide(); }
     updateProbeLabel();
   }
@@ -2902,7 +3198,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       clickable = p => p.step === build().step && !b.parts[p.ref].placed;
     } else clickable = p => !b.parts[p.ref].placed && st.mode === 'test';
     const probe = st.mode === 'test' ? st.probe : (d.reach === 'jack' ? null : d.reach);
-    return { d, highlight: hl, selected: st.selected || st.trayPick, clickable, probe, noDefs: true };
+    return { d, highlight: hl, selected: UG() ? null : st.selected || st.trayPick, clickable, probe, noDefs: true, underground: UG() && build().done };
   }
   function renderBoard() {
     const svg = $('board');
@@ -2946,8 +3242,25 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (st.mode === 'test') { b.parts[ref].placed = true; st.just = ref; st.selected = ref; afterTestChange(); }
   }
 
-  let potDrag = null;
+  let potDrag = null, bendDrag = null;
   function boardDown(e) {
+    if (UG()) {
+      if (!build().done) return;
+      const mp = e.target.closest('.modpad');
+      if (mp) { toggleMod(mp.dataset.mod); return; }
+      const bw = e.target.closest('.bendwire');
+      if (bw) { build().board.bends.splice(+bw.dataset.wire, 1); afterUgChange(); return; }
+      const bp = e.target.closest('.bend');
+      if (bp) {
+        const sp = A.modSpots(K()).bends[+bp.dataset.bend];
+        bendDrag = { from: +bp.dataset.bend, x: sp.x, y: sp.y };
+        const ln = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        ln.setAttribute('fill', 'none'); ln.setAttribute('stroke', '#c48bff'); ln.setAttribute('stroke-width', '3'); ln.setAttribute('stroke-dasharray', '6 4');
+        $('board').appendChild(ln); bendDrag.el = ln;
+        $('board').setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     const tp = e.target.closest('.tp');
     if (tp && st.mode === 'test') { st.probe = tp.dataset.tp; renderBoard(); updateProbeLabel(); trigger(); return; }
     const g = e.target.closest('.fp'); if (!g) { if (st.selected) { st.selected = null; render(); } return; }
@@ -2955,7 +3268,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (p.kind === 'toggle' && b.parts[ref].placed) {
       b.pots[ref] = b.pots[ref] ? 0 : 1;
       redrawPart(ref);
-      if (st.mode === 'build') { saveBuilds(); renderBuildSide(); } else afterTestChange(true);
+      if (st.mode === 'build' || UG()) { saveBuilds(); if (!UG()) renderBuildSide(); } else afterTestChange(true);
       renderBoard(); trigger();
       return;
     }
@@ -2974,17 +3287,36 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (st.mode === 'build') renderBuildSide(); else renderTestSide();
   }
   function boardMove(e) {
+    if (bendDrag) { const p = svgPoint($('board'), e); bendDrag.el.setAttribute('d', `M${bendDrag.x} ${bendDrag.y} L${p.x} ${p.y}`); return; }
     if (!potDrag) return;
     const v = Math.max(0, Math.min(1, potDrag.v + (potDrag.y - e.clientY) / 180));
     if (Math.abs(potDrag.y - e.clientY) > 2) potDrag.moved = true;
     curBoard().pots[potDrag.ref] = v;
     redrawPart(potDrag.ref);
   }
-  function boardUp() {
+  function boardUp(e) {
+    if (bendDrag) {
+      const bd = bendDrag; bendDrag = null; bd.el.remove();
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const g = under && under.closest && under.closest('#board .bend');
+      if (g && +g.dataset.bend !== bd.from) {
+        const a = bd.from, b = +g.dataset.bend, bends = build().board.bends || (build().board.bends = []);
+        const i = bends.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
+        if (i >= 0) bends.splice(i, 1); else {
+          bends.push([a, b]);
+          const fx = C.bendEffect(st.kit, a, b);
+          const f = st.found[st.kit] || (st.found[st.kit] = {});
+          const isNew = !f[fx.key]; f[fx.key] = fx.fx; save('found', st.found);
+          toast(`B${Math.min(a, b) + 1}–B${Math.max(a, b) + 1}: ${tr(BEND_NAMES[fx.fx])}${isNew ? ' ★' : ''}`);
+        }
+        afterUgChange();
+      }
+      return;
+    }
     if (!potDrag) return;
     const ref = potDrag.ref, moved = potDrag.moved; potDrag = null;
     if (!moved) { st.selected = st.selected === ref ? null : ref; renderBoard(); }
-    if (st.mode === 'build') { saveBuilds(); renderBuildSide(); } else afterTestChange(true);
+    if (st.mode === 'build') { saveBuilds(); renderBuildSide(); } else if (UG()) { saveBuilds(); } else afterTestChange(true);
     if (moved) trigger();
   }
 
@@ -3086,6 +3418,47 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function changed() {
     if (st.mode === 'test') afterTestChange();
     else { saveBuilds(); renderBoard(); renderBuildSide(); updateProbeLabel(); }
+  }
+
+  // ---------- UNDERGROUND ----------
+  const BEND_NAMES = {
+    starve: { en: 'Power starve – the chip sputters', de: 'Power-Starve – der Chip stottert' },
+    ring: { en: 'Ring mod – metal and robots', de: 'Ringmodulator – Metall und Roboter' },
+    fold: { en: 'Wavefolder – the wave folds over itself', de: 'Wavefolder – die Welle faltet sich' },
+    stutter: { en: 'Stutter – the trigger bounces', de: 'Stottern – der Trigger prellt' },
+    scream: { en: 'Feedback scream – the output leaks back in', de: 'Feedback-Schrei – der Ausgang läuft zurück' },
+    octdown: { en: 'Octave down – a flip-flop halves it', de: 'Oktave runter – ein Flipflop halbiert' },
+    crush: { en: 'Bit crush – something counts in steps', de: 'Bitcrush – etwas zählt in Stufen' },
+    short: { en: 'Dead short – just a pop. Pull it!', de: 'Kurzschluss – nur ein Plopp. Zieh ihn raus!' },
+    warp: { en: 'Pitch warp – the timing gets drunk', de: 'Pitch-Warp – das Timing wird betrunken' },
+    swell: { en: 'Reverse swell – it breathes in', de: 'Rückwärts – es atmet ein statt aus' },
+  };
+  function toggleMod(id) {
+    const b = build().board; b.mods = b.mods || {};
+    if (b.mods[id] != null) delete b.mods[id]; else { b.mods[id] = 0.5; st.just = null; }
+    afterUgChange();
+  }
+  function afterUgChange() { saveBuilds(); renderBoard(); renderUndergroundSide(); renderHeader(); trigger(); }
+  function renderUndergroundSide() {
+    const k = K(), B = build();
+    let h = `<h2>${t('underground')} · ${k.name}</h2>`;
+    if (!B.done) { $('side').innerHTML = h + `<div class="note bad">${esc(t('ugLocked'))}</div><div class="row"><button class="btn primary" data-go="build">${t('build')} →</button></div>`; return; }
+    const b = B.board, mods = b.mods || {};
+    h += `<p style="font-size:14px">${esc(t('ugIntro'))}</p><h2>${t('mods')}</h2>`;
+    for (const m of k.MODS) {
+      const on = mods[m.id] != null;
+      h += `<div class="insp ugmod ${on ? 'on' : ''}"><div class="row" style="justify-content:space-between;margin:0"><b style="font-size:16px">${esc(tr(m.title))}</b><button class="btn small ${on ? '' : 'primary'}" data-togglemod="${m.id}">${on ? t('uninstall') : t('install')}</button></div>`;
+      h += `<p class="forum">${esc(tr(m.note))}</p>`;
+      if (m.warn) h += `<p class="warn" style="font-size:13px;margin:0 0 8px">⚠ ${t('warning')}: ${esc(tr(m.warn))}</p>`;
+      if (on && m.kind === 'trim') h += `<label class="slider">${t('amount')} <input type="range" min="0" max="1" step="0.01" value="${mods[m.id]}" data-modval="${m.id}"></label>`;
+      h += '</div>';
+    }
+    const f = st.found[k.id] || {};
+    h += `<h2 style="margin-top:14px">${t('bends')} · ${Object.keys(f).length}/10 ${t('found')}</h2><p style="font-size:14px;color:var(--muted)">${esc(t('bendHelp'))}</p>`;
+    (b.bends || []).forEach((p, i) => { const fx = C.bendEffect(k.id, p[0], p[1]); h += `<div class="note"><b>B${Math.min(...p) + 1}–B${Math.max(...p) + 1}</b> ${esc(tr(BEND_NAMES[fx.fx]))} <button class="btn small" data-unbend="${i}" style="float:right">✕</button></div>`; });
+    const known = Object.entries(f).filter(([key]) => !(b.bends || []).some(p => Math.min(...p) + '-' + Math.max(...p) === key));
+    if (known.length) h += `<p style="font-size:13px;color:var(--muted)">${known.map(([key, fx]) => `B${key.replace('-', '–B').replace(/(\d+)/g, n => +n + 1)}: ${esc(tr(BEND_NAMES[fx]).split(' – ')[0])}`).join(' · ')}</p>`;
+    $('side').innerHTML = h;
   }
 
   // ---------- TEST mode ----------
@@ -3250,16 +3623,18 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   }
   function rackToggle(id) { const [m, p] = id.split('.'); const b = modBoard(m); return !!(b && b.pots[p]); }
   function rackState() {
-    const locked = {}, titles = {}, subs = {}, voiceKnobs = {}, voiceToggle = {};
+    const locked = {}, titles = {}, subs = {}, voiceKnobs = {}, voiceToggle = {}, modded = {};
+    if (C.isModded(modBoard('seq'))) { modded.seq = true; modded.mix = true; }
     for (const m of MODS) {
       locked[m.id] = isLocked(m.id);
       if (R.VOICES.includes(m.id)) {
         const k = C.kit(m.id);
         titles[m.id] = k.name; subs[m.id] = st.builds[m.id].done ? 'D1Y · YOUR BUILD' : 'D1Y · BORROWED';
+        if (C.isModded(modBoard(m.id))) modded[m.id] = true;
         voiceKnobs[m.id] = k.rack.knobs; if (k.rack.toggle) voiceToggle[m.id] = k.rack.toggle;
       }
     }
-    return { mods: MODS, locked, titles, subs, voiceKnobs, voiceToggle, knob: rackKnob, toggle: rackToggle, bpm: st.rack.bpm, run: !!rk.timer, lane: st.rack.lane, lanes: st.rack.lanes, cables: st.rack.cables, colN: st.rack.colN };
+    return { modded, mods: MODS, locked, titles, subs, voiceKnobs, voiceToggle, knob: rackKnob, toggle: rackToggle, bpm: st.rack.bpm, run: !!rk.timer, lane: st.rack.lane, lanes: st.rack.lanes, cables: st.rack.cables, colN: st.rack.colN };
   }
   function renderRack() { $('rack').innerHTML = R.scene(rackState(), rk.drag); }
   // routing
@@ -3305,7 +3680,9 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     rk.seqIdx = (rk.seqIdx + 1) % 4;
     const i = rk.seqIdx;
     setTimeout(() => { for (let j = 0; j < 4; j++) R.setLed('seq.led' + j, j === i); }, Math.max(0, (when - ac.currentTime) * 1000));
-    if (d.seq && d.pattern[i]) for (const v of trigTargets('seq.trig')) hit(v, when);
+    if (d.skip && Math.random() < d.skip * 0.6) return; // noisy-clock mod
+    const step = 60 / st.rack.bpm / 4, at = when + (d.swing && i % 2 === 1 ? step * d.swing * 0.5 : 0);
+    if (d.seq && d.pattern[i]) for (const v of trigTargets('seq.trig')) { hit(v, at); if (d.ratchet) { hit(v, at + step / 3); hit(v, at + 2 * step / 3); } }
   }
   function rackTick() {
     const spb = 60 / st.rack.bpm / 4, ahead = ac.currentTime + 0.12;
@@ -3343,6 +3720,11 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     let h = `<h2>${t('rack')}</h2><p>${esc(t('rackHint'))}</p>${routes || `<div class="note bad">${esc(t('rackLocked'))}</div>`}`;
     if (lockedVoices) h += `<p style="font-size:13px;color:var(--muted)">${esc(t('rackBorrow'))}</p>`;
     h += `<p style="font-size:13px;color:var(--muted)">${esc(t('cableHint'))}</p><div class="row"><button class="btn small" id="unplugAll">${t('unplug')}</button></div>`;
+    const presets = load('presets', {});
+    h += `<h2 style="margin-top:16px">${t('presets')}</h2><p style="font-size:13px;color:var(--muted)">${esc(t('presetHelp'))}</p>`;
+    h += `<div class="row"><input id="presetName" class="pname" maxlength="40" placeholder="${t('presetName')}"><button class="btn small primary" id="presetSave">${t('save')}</button></div>`;
+    h += Object.keys(presets).sort((a, b) => presets[b].at - presets[a].at).map(n => `<div class="preset"><span>${esc(n)}</span><span><button class="btn small" data-pload="${esc(n)}">${t('load')}</button> <button class="btn small" data-pdel="${esc(n)}">✕</button></span></div>`).join('');
+    h += `<div class="row"><button class="btn small" id="presetShare">${t('share')}</button><button class="btn small" id="presetExport">${t('exportP')}</button><button class="btn small" id="presetImport">${t('importP')}</button></div>`;
     $('side').innerHTML = h;
   }
   function jackAt(e) { const el = document.elementFromPoint(e.clientX, e.clientY); const j = el && el.closest && el.closest('#rack [data-jack], #rack [data-plug]'); return j ? (j.dataset.jack || j.dataset.plug) : null; }
@@ -3403,6 +3785,84 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     saveRack(); renderRack(); renderRackSide();
   }
 
+  // ---------- presets & sharing ----------
+  // A patch is compact: per kit only what differs from the factory board, plus the rack.
+  function boardDiff(k, b) {
+    if (!b) return null;
+    const f = C.fullBoard(k), o = { s: b.seed, p: b.pots };
+    const v = {}, fl = [], x = [];
+    for (const p of k.PARTS) { const a = b.parts[p.ref], z = f.parts[p.ref]; if (a.value !== z.value) v[p.ref] = a.value; if (a.flipped) fl.push(p.ref); if (!a.placed) x.push(p.ref); }
+    if (Object.keys(v).length) o.v = v; if (fl.length) o.f = fl; if (x.length) o.x = x;
+    if (b.mods && Object.keys(b.mods).length) o.m = b.mods; if (b.bends && b.bends.length) o.b = b.bends;
+    return o;
+  }
+  function boardFromDiff(k, o) {
+    const b = C.fullBoard(k); b.seed = o.s != null ? o.s : C.newSeed(); Object.assign(b.pots, o.p || {});
+    for (const r in o.v || {}) if (b.parts[r]) b.parts[r].value = o.v[r];
+    for (const r of o.f || []) if (b.parts[r]) b.parts[r].flipped = true;
+    for (const r of o.x || []) if (b.parts[r]) b.parts[r].placed = false;
+    if (o.m) b.mods = o.m; if (o.b) b.bends = o.b;
+    return b;
+  }
+  function currentPatch() {
+    const kits = {};
+    for (const k of C.kits()) { const b = modBoard(k.id); if (b) kits[k.id] = boardDiff(k, b); }
+    const r = st.rack;
+    return { app: 'D1Y', v: 1, kits, rack: { bpm: r.bpm, vol: r.vol, lanes: r.lanes.map(l => l.map(x => x ? 1 : 0).join('')), cables: r.cables.map(c => [c.a, c.b]) } };
+  }
+  function applyPatch(p) {
+    for (const id in p.kits || {}) {
+      const k = C.kit(id); if (!k || !p.kits[id]) continue;
+      const b = boardFromDiff(k, p.kits[id]);
+      if (st.builds[id].done) { b.kit = id; st.builds[id].board = b; } else { st.rack.borrowed[id] = true; st.rack.boards[id] = b; }
+    }
+    if (p.rack) {
+      st.rack.bpm = p.rack.bpm || st.rack.bpm; st.rack.vol = p.rack.vol != null ? p.rack.vol : st.rack.vol;
+      if (p.rack.lanes) st.rack.lanes = p.rack.lanes.map(s => s.split('').map(c => c === '1'));
+      if (p.rack.cables) st.rack.cables = p.rack.cables.map((c, i) => ({ a: c[0], b: c[1], col: i }));
+    }
+    rk.bufs = {}; saveBuilds(); saveRack();
+    toast(t('loaded'));
+    if (st.mode !== 'rack') setMode('rack'); else { renderRack(); renderRackSide(); }
+  }
+  function savePreset() {
+    const name = ($('presetName').value || '').trim() || ('Patch ' + new Date().toLocaleString());
+    const all = load('presets', {}); all[name] = { at: Date.now(), data: currentPatch() }; save('presets', all);
+    toast(t('saved')); renderRackSide();
+  }
+  function exportPreset() {
+    const blob = new Blob([JSON.stringify(currentPatch(), null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'd1y-patch.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  async function packPatch(p) {
+    const raw = new TextEncoder().encode(JSON.stringify(p));
+    let bytes = raw, tag = 'j';
+    try { if (window.CompressionStream) { const cs = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw')); bytes = new Uint8Array(await new Response(cs).arrayBuffer()); tag = 'z'; } } catch (e) { /* plain */ }
+    let s = ''; for (const c of bytes) s += String.fromCharCode(c);
+    return tag + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  async function unpackPatch(str) {
+    const tag = str[0], b64 = str.slice(1).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '==='.slice((b64.length + 3) % 4)); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    let out = bytes;
+    if (tag === 'z') { const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')); out = new Uint8Array(await new Response(ds).arrayBuffer()); }
+    return JSON.parse(new TextDecoder().decode(out));
+  }
+  async function sharePreset() {
+    const url = location.href.split('#')[0] + '#p=' + await packPatch(currentPatch());
+    try { await navigator.clipboard.writeText(url); toast(t('copied')); } catch (e) { prompt('Link', url); }
+  }
+  async function checkSharedLink() {
+    const m = /#p=([A-Za-z0-9_-]+)/.exec(location.hash); if (!m) return;
+    try {
+      const p = await unpackPatch(m[1]);
+      if (!p || p.app !== 'D1Y') throw 0;
+      history.replaceState(null, '', location.href.split('#')[0]);
+      if (window.confirm(t('loadShared'))) applyPatch(p);
+    } catch (e) { toast(t('badPreset')); }
+  }
+
   // ---------- events ----------
   function setMode(m) {
     st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null;
@@ -3413,7 +3873,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function setKit(id) {
     if (!C.kit(id)) return;
     st.kit = id; save('kit', id); st.selected = null; st.trayPick = null; viewStep = null;
-    if (st.mode !== 'build' && st.mode !== 'test') st.mode = 'build';
+    if (!['build', 'test', 'underground'].includes(st.mode)) st.mode = 'build';
     render(); drawScope(null); setMeasure('');
   }
   document.addEventListener('click', e => {
@@ -3444,10 +3904,27 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const an = el.closest('[data-ans]'); if (an && !an.disabled) { answerQ(+an.dataset.ans); return; }
     if (el.id === 'nextQ') { st.q = null; renderSchool(); return; }
     if (el.id === 'resetSchool') { st.school = SC.newState(); st.q = null; save('school', st.school); renderSchool(); return; }
+    const tm = el.closest('[data-togglemod]'); if (tm) { toggleMod(tm.dataset.togglemod); return; }
+    const ub = el.closest('[data-unbend]'); if (ub) { build().board.bends.splice(+ub.dataset.unbend, 1); afterUgChange(); return; }
+    if (el.id === 'presetSave') { savePreset(); return; }
+    const pl = el.closest('[data-pload]'); if (pl) { const p = load('presets', {})[pl.dataset.pload]; if (p) applyPatch(p.data); return; }
+    const pd = el.closest('[data-pdel]'); if (pd) { const all = load('presets', {}); delete all[pd.dataset.pdel]; save('presets', all); renderRackSide(); return; }
+    if (el.id === 'presetExport') { exportPreset(); return; }
+    if (el.id === 'presetImport') { $('presetFile').click(); return; }
+    if (el.id === 'presetShare') { sharePreset(); return; }
     if (el.id === 'unplugAll') { st.rack.cables = []; saveRack(); renderRack(); renderRackSide(); return; }
   });
   function confirmRestart() { try { return window.confirm(t('restartQ')); } catch (e) { return true; } }
+  document.addEventListener('input', e => {
+    if (e.target.dataset && e.target.dataset.modval) { build().board.mods[e.target.dataset.modval] = +e.target.value; renderBoard(); }
+  });
+  $('presetFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    f.text().then(txt => { try { const j = JSON.parse(txt); if (!j || j.app !== 'D1Y') throw 0; applyPatch(j); } catch (err) { toast(t('badPreset')); } });
+    e.target.value = '';
+  });
   document.addEventListener('change', e => {
+    if (e.target.dataset && e.target.dataset.modval) { saveBuilds(); trigger(); return; }
     if (e.target.id === 'valSel' && st.selected) { curBoard().parts[st.selected].value = e.target.value; changed(); trigger(); }
   });
   document.addEventListener('keydown', e => {
@@ -3476,7 +3953,8 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   $('gdefs').innerHTML = A.defs();
   render();
   drawScope(null);
-  window.D1Y.app = { st, render, setMode, setKit, trigger, rk };
+  checkSharedLink();
+  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch };
 })();
 
 </script>

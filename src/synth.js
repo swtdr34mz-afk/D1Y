@@ -133,6 +133,45 @@
     return a;
   }
 
+  // ---------- circuit bends: what a wire between two bend points does ----------
+  const BENDS = {
+    starve(a, sr, amt) { // power starve: the chip sputters, holds, gates
+      const hold = Math.round(2 + amt * 10), lfo = 12 + amt * 20; let held = 0;
+      for (let i = 0; i < a.length; i++) {
+        if (i % hold === 0) held = a[i];
+        const gate = Math.sin(2 * Math.PI * lfo * i / sr) > -0.2 ? 1 : 0.15;
+        a[i] = Math.abs(held) < 0.06 * amt ? 0 : held * gate * 1.3;
+      }
+    },
+    ring(a, sr, amt) { const f = 90 + amt * 640; for (let i = 0; i < a.length; i++) a[i] *= Math.sin(2 * Math.PI * f * i / sr) >= 0 ? 1 : -1; },
+    fold(a, sr, amt) { const g = 2 + amt * 5; for (let i = 0; i < a.length; i++) a[i] = Math.sin(a[i] * g * Math.PI / 2) * 0.9; },
+    stutter(a, sr, amt) {
+      const L = Math.round((0.03 + amt * 0.07) * sr), n = 3 + Math.round(amt * 3), src = a.slice(0, L);
+      const out = new Float32Array(a.length);
+      for (let r = 0; r < n; r++) for (let i = 0; i < L && r * L + i < a.length; i++) out[r * L + i] = src[i] * (1 - r * 0.12);
+      for (let i = n * L; i < a.length; i++) out[i] = a[i - (n - 1) * L] || 0;
+      a.set(out);
+    },
+    scream(a, sr, amt) { const D = Math.round((0.002 + amt * 0.008) * sr), fb = 0.8 + amt * 0.12; for (let i = D; i < a.length; i++) a[i] = Math.tanh(a[i] + fb * a[i - D]); },
+    octdown(a) { let st = 1, prev = 0, up = false; for (let i = 0; i < a.length; i++) { const x = a[i]; if (prev <= 0 && x > 0) { up = !up; if (up) st = -st; } prev = x; a[i] = 0.4 * x + 0.75 * Math.abs(x) * st; } },
+    crush(a, sr, amt) { const lv = 3 + Math.round((1 - amt) * 12), dec = 2 + Math.round(amt * 6); let h = 0; for (let i = 0; i < a.length; i++) { if (i % dec === 0) h = Math.round(a[i] * lv) / lv; a[i] = h; } },
+    short(a, sr) { const p = Math.round(sr * 0.02); for (let i = 0; i < a.length; i++) a[i] *= i < p ? 1 : 0.015; },
+    warp(a, sr, amt) {
+      const src = a.slice(); let pos = 0;
+      for (let i = 0; i < a.length; i++) {
+        const t = i / sr; const i0 = Math.floor(pos), fr = pos - i0;
+        a[i] = i0 + 1 < src.length ? src[i0] * (1 - fr) + src[i0 + 1] * fr : 0;
+        pos += Math.max(0.2, 1 + 0.45 * amt * Math.sin(2 * Math.PI * 6.3 * t) + 0.3 * amt * Math.sin(2 * Math.PI * 1.7 * t + 1));
+      }
+    },
+    swell(a) { a.reverse(); const f = Math.min(a.length, 400); for (let i = 0; i < f; i++) a[i] *= i / f; },
+  };
+  function applyBends(k, d, out, sr) {
+    for (const m of d.mods || []) { const def = (k.MODS || []).find(x => x.id === m.id); if (def && def.post) def.post(out, d, sr, DSP, m.v); }
+    for (const b of d.bends || []) if (BENDS[b.fx]) BENDS[b.fx](out, sr, b.amount);
+    if ((d.bends && d.bends.length) || (d.mods && d.mods.length)) { let p = 0; for (const v of out) p = Math.max(p, Math.abs(v)); if (p > 0.95) for (let i = 0; i < out.length; i++) out[i] *= 0.95 / p; }
+  }
+
   // node: test point name, 'jack', or 'auto' (furthest working point, d.reach)
   // opts.hitSeed: which "take" this is (every trigger in the app passes a new one)
   // opts.clean: true = the ideal circuit without analog life (used for analysis)
@@ -144,6 +183,7 @@
     const seed = opts.hitSeed == null ? 1234 : opts.hitSeed;
     const dd = opts.clean ? d : drift(d, seed);
     const out = k.render(dd, node, Object.assign({ sampleRate: sr }, opts), DSP);
+    if (node === 'jack') applyBends(k, dd, out, sr);
     if (d.hum && d.chip && node !== (k.TESTPOINTS[0] && k.TESTPOINTS[0].node)) hum(out, sr, opts.seed);
     if (!opts.clean) analogize(out, sr, seed, dd);
     return out;
@@ -176,7 +216,7 @@
   }
 
   const DSP = { SR, rng, pulse, svf, ring, noise, env, normalise, fadeOut, softClip, hum, seconds };
-  const api = Object.assign({ renderHit, drift, analogize, peak, rms, zcFreq, decayTime, brightness }, { DSP });
+  const api = Object.assign({ BENDS, renderHit, drift, analogize, peak, rms, zcFreq, decayTime, brightness }, { DSP });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { synth: api });
 })(typeof window !== 'undefined' ? window : globalThis);

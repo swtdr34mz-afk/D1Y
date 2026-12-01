@@ -22,9 +22,10 @@ Part of **SWTD AUDIO**.
 - **BUILD** – guided beginner mode: place every part on a photo-style PCB, step by step. After each step you hear what changed (virtual probe + scope). Mistakes are not possible here.
 - **TEST** – sound targets ("build a deep 808 boom") and repair jobs (broken boards: find the fault with test points TP1–TP3, fix it).
 - **SCHOOL** – questions that adapt to what you know (5 levels): listening tests, colour codes, RC maths, troubleshooting. Wrong answers come with an explanation.
+- **UNDERGROUND** – mods from the DIY scene (infinite decay, liquid hats, feedback FM, ratchets …) and five hidden bend points per kit to discover.
 - **RACK** – your finished modules on rails: STEP sequencer, your SEQ, KICK, SNARE, HATS, FM DRUM, MIX, MONITOR. No pre-wiring – patch triggers, clock and audio yourself. Not built yet? Borrow a module.
 
-Part values you swap on your board are what you hear in the rack. Progress is saved in your browser. English and German.
+Part values you swap on your board are what you hear in the rack. Save presets, or share your whole patch as a link. Progress is saved in your browser. English and German.
 
 ## Develop
 

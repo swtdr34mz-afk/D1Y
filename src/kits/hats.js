@@ -92,12 +92,12 @@
     return d;
   }
 
-  function squares(len, freqs, sr) {
+  function squares(len, freqs, sr, liquid) {
     const out = new Float32Array(len);
     freqs.forEach((f, k) => {
       // real 40106 oscillators: duty cycle never exactly 50 %, a little thermal drift
       let ph = (k * 0.137) % 1; const inc = f / sr; const duty = 0.5 + 0.035 * Math.sin(k * 12.9898 + f);
-      for (let i = 0; i < len; i++) { out[i] += ph < duty ? 1 : -1; ph += inc * (1 + 0.002 * Math.sin(i / sr * (1.3 + k * 0.7))); if (ph >= 1) ph -= 1; }
+      for (let i = 0; i < len; i++) { out[i] += ph < duty ? 1 : -1; ph += inc * (1 + 0.002 * Math.sin(i / sr * (1.3 + k * 0.7)) + (liquid || 0) * 0.35 * Math.sin(2 * Math.PI * (2.3 + k * 0.9) * i / sr + k)); if (ph >= 1) ph -= 1; }
     });
     for (let i = 0; i < len; i++) out[i] /= Math.max(1, freqs.length);
     return out;
@@ -110,7 +110,7 @@
     const out = new Float32Array(len);
     if (node === 'trig') { if (d.pulse) { const p = X.pulse(len, d.pulseTau, sr); for (let i = 0; i < len; i++) out[i] = p[i] * 0.85; } return out; }
     if (!d.oscN) return out;
-    const sq = squares(len, d.freqs, sr);
+    const sq = squares(len, d.freqs, sr, d.liquid);
     if (node === 'osc') { for (let i = 0; i < len; i++) out[i] = sq[i] * 0.6; return out; }
     if (!d.filt) return out;
     let f = X.svf(sq, d.bpf, 1.6, 'bp', sr);
@@ -208,10 +208,22 @@
       why: L('It is a low-pass and a high-pass at once – only the band in between survives.', 'Er ist Tiefpass und Hochpass zugleich – nur das Band dazwischen überlebt.') },
   ];
 
+  const MODS = [
+    { id: 'h-liquid', kind: 'trim', to: 'R12.2', title: L('Liquid hats', 'Flüssige Hi-Hats'),
+      note: L('Old DIY-forum favourite: slow wobble into the 40106 oscillators. The metal melts – every hit sounds like it is under water.', 'Alter Favorit aus den DIY-Foren: langsames Wabern in die 40106-Oszillatoren. Das Metall schmilzt – jeder Schlag klingt wie unter Wasser.'),
+      apply: (d, v) => { d.liquid = 0.15 + v * 0.85; } },
+    { id: 'h-unison', kind: 'wire', to: 'U1.13', title: L('One pitch for all six', 'Alle sechs auf einem Ton'),
+      note: L('Tie the six oscillators together and they lock to one note. No more metal – suddenly it is a chiptune blip.', 'Verbinde die sechs Oszillatoren, und sie rasten auf einen Ton ein. Kein Metall mehr – plötzlich ein Chiptune-Blip.'),
+      apply: (d, v) => { if (d.freqs.length) { const f = d.freqs[0] * (1 + v); d.freqs = d.freqs.map((_, i) => f * (1 + i * 0.002)); } } },
+    { id: 'h-wash', kind: 'trim', to: 'R10.2', title: L('Endless wash', 'Endloses Rauschen'),
+      note: L('A trimmer in series with the decay resistor: the open hat turns into a crash, then into a wash that never ends.', 'Ein Trimmer in Reihe zum Decay-Widerstand: Die offene Hi-Hat wird zum Crash, dann zu einem Rauschen ohne Ende.'),
+      apply: (d, v) => { d.tau *= 1.6 + v * 10; } },
+  ];
+
   C.register({
     id: 'hats', name: 'HATS', sub: '6-OSCILLATOR METAL VOICE', title: L('Hi-hat', 'Hi-Hat'),
     PARTS, TESTPOINTS, NETS, POTS: { RV1: 0.5, RV2: 0.35, RV3: 0.55, SW1: 0 },
-    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS,
+    analyze, render, LESSONS, ROLES, TASKS, QUESTIONS, MODS,
     readout: d => d.filt ? `${(d.bpf / 1000).toFixed(1)} kHz` : d.oscN ? `${d.oscN} osc` : '',
     stats: d => [[d.oscN, 'OSC'], [d.filt ? (d.bpf / 1000).toFixed(1) + 'k' : '–', 'BAND HZ'], [d.env ? d.tau.toFixed(2) : '–', 'DECAY S'], [d.open ? 'OPEN' : 'CLOSED', 'SW1']],
     rack: { w: 150, knobs: [['RV1', 'TUNE'], ['RV2', 'DECAY'], ['RV3', 'TONE']], toggle: ['SW1', 'OPEN'] },
