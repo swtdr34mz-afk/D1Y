@@ -77,7 +77,7 @@
   function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
   const dailyActive = () => st.dailyOn && st.mode === 'test' && st.kit === st.dailyOn.kit;
   function taskKey() { return dailyActive() ? 'daily:' + st.dailyOn.day : st.kit + ':' + (st.tasks[st.kit] || ''); }
-  function curBoard() { return st.mode === 'test' && st.tasks[st.kit] ? st.taskBoards[taskKey()] : build().board; }
+  function curBoard() { return st.mode === 'test' && (dailyActive() || st.tasks[st.kit]) ? st.taskBoards[taskKey()] : build().board; }
   const UG = () => st.mode === 'underground';
   function curTask() { return dailyActive() ? T.find(st.kit, st.dailyOn.id) : T.find(st.kit, st.tasks[st.kit]); }
   const icons = {};
@@ -1006,5 +1006,5 @@
   drawScope(null);
   checkSharedLink();
   checkBadges();
-  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch, startDaily, startRec, stopRec, showRank };
+  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch, startDaily, startRec, stopRec, showRank, testChanged: afterTestChange };
 })();
