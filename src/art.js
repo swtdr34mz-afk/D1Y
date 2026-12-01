@@ -1,0 +1,466 @@
+// D1Y – photo-style drawing of the PCB and its parts (SVG strings).
+// Light comes from a lamp at the top left; every part gets a little random
+// tilt / tint (seeded by its reference) so no two look exactly the same.
+
+(function (root) {
+  'use strict';
+  const C = (root.D1Y && root.D1Y.circuit) || (typeof require !== 'undefined' ? require('./circuit.js') : null);
+
+  const W = 1200, H = 700;
+  const BOARD = { x: 40, y: 40, w: 1120, h: 620, r: 26 };
+  const S = 1.18; // part scale on the board
+
+  // ---------- seeded random ----------
+  function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rnd(seed) { let s = hash(seed) || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+
+  // ---------- pads per kind (local coordinates, before rotation) ----------
+  const PADS = {
+    res: { 1: [-36, 0], 2: [36, 0] },
+    film: { 1: [-17, 0], 2: [17, 0] },
+    cer: { 1: [-10, 0], 2: [10, 0] },
+    elec: { 1: [-9, 0], 2: [9, 0] },
+    dip8: { 1: [-22.5, 23], 2: [-7.5, 23], 3: [7.5, 23], 4: [22.5, 23], 5: [22.5, -23], 6: [7.5, -23], 7: [-7.5, -23], 8: [-22.5, -23] },
+    to92: { E: [-13, 0], B: [0, 0], C: [13, 0] },
+    diode: { A: [-30, 0], K: [30, 0] },
+    led: { A: [-7, 0], K: [7, 0] },
+    pot: { 1: [-17, 34], 2: [0, 34], 3: [17, 34] },
+    jack: { T: [0, 24], S: [-14, -22], N: [14, -22] },
+    header: { N: [-32, 9], G: [0, 9], P: [32, 9], N2: [-32, -9], G2: [0, -9], P2: [32, -9], a: [-16, 9], b: [16, 9], c: [-16, -9], d: [16, -9] },
+  };
+  // footprint (silkscreen) size per kind
+  const FOOT = {
+    res: [50, 17], film: [52, 24], cer: [30, 30], elec: [48, 48], dip8: [70, 38], to92: [34, 26],
+    diode: [30, 12], led: [26, 26], pot: [62, 62], jack: [44, 52], header: [100, 48],
+  };
+
+  function rot(p, deg) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+  }
+  function padPos(ref, pad) {
+    if (ref.startsWith('TP')) { const t = C.TESTPOINTS.find(x => x.ref === ref); return [t.x, t.y]; }
+    const p = C.BY_REF[ref]; const l = PADS[p.kind][pad];
+    const r = rot([l[0] * S, l[1] * S], p.rot); return [p.x + r[0], p.y + r[1]];
+  }
+
+  // ---------- defs ----------
+  function defs() {
+    return `
+    <radialGradient id="gGold" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff1b8"/><stop offset=".35" stop-color="#e3b85a"/><stop offset=".8" stop-color="#a8792a"/><stop offset="1" stop-color="#7a5418"/></radialGradient>
+    <radialGradient id="gSolder" cx="32%" cy="28%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".18" stop-color="#e9ecef"/><stop offset=".55" stop-color="#9aa1a8"/><stop offset=".85" stop-color="#5d646b"/><stop offset="1" stop-color="#3a3f44"/></radialGradient>
+    <linearGradient id="gLead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4f6"/><stop offset=".5" stop-color="#a7adb3"/><stop offset="1" stop-color="#5b6167"/></linearGradient>
+    <linearGradient id="gResBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7e2" stop-opacity=".75"/><stop offset=".28" stop-color="#ffffff" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
+    <linearGradient id="gCyl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".3" stop-color="#fff" stop-opacity=".05"/><stop offset=".75" stop-color="#000" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+    <linearGradient id="gBox" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+    <radialGradient id="gDisc" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#f3b27a"/><stop offset=".5" stop-color="#c2652b"/><stop offset="1" stop-color="#7c3612"/></radialGradient>
+    <radialGradient id="gCanTop" cx="38%" cy="32%" r="78%"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#d9dde1"/><stop offset=".7" stop-color="#8b9299"/><stop offset="1" stop-color="#4c5258"/></radialGradient>
+    <radialGradient id="gChipSheen" cx="25%" cy="15%" r="90%"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></radialGradient>
+    <radialGradient id="gKnurl" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#f7f8f9"/><stop offset=".4" stop-color="#b6bcc2"/><stop offset=".85" stop-color="#626a72"/><stop offset="1" stop-color="#3b4046"/></radialGradient>
+    <radialGradient id="gNut" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#cfd4d9"/><stop offset=".75" stop-color="#7d858d"/><stop offset="1" stop-color="#4a5056"/></radialGradient>
+    <radialGradient id="gLedOff" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#ffb4a8"/><stop offset=".45" stop-color="#a3241a"/><stop offset="1" stop-color="#4d0b07"/></radialGradient>
+    <radialGradient id="gLedOn" cx="45%" cy="45%" r="65%"><stop offset="0" stop-color="#fff4ea"/><stop offset=".3" stop-color="#ff6a4d"/><stop offset=".75" stop-color="#d91f12"/><stop offset="1" stop-color="#7a0d06"/></radialGradient>
+    <radialGradient id="gLedGlow"><stop offset="0" stop-color="#ff4a2e" stop-opacity=".75"/><stop offset=".4" stop-color="#ff3a20" stop-opacity=".25"/><stop offset="1" stop-color="#ff3a20" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gLamp" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(250 120) scale(620 420)"><stop offset="0" stop-color="#fff6e6" stop-opacity=".22"/><stop offset=".35" stop-color="#fff2dc" stop-opacity=".09"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="gVignette" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".6" stop-color="#000" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient>
+    <filter id="fMask" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .09 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+    <filter id="fSpec" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".006 .012" numOctaves="3" seed="11" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 .97  0 0 0 0 .92  0 0 0 2.6 -1.25" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+    <filter id="fSmudge" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="fSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="fShadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="fGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6"/></filter>
+    <clipPath id="cBoard"><rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}" rx="${BOARD.r}"/></clipPath>`;
+  }
+
+  // ---------- board ----------
+  function board() {
+    const b = BOARD;
+    let s = '';
+    // shadow on the mat
+    s += `<rect x="${b.x + 10}" y="${b.y + 16}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#000" opacity=".55" filter="url(#fShadow)"/>`;
+    // FR4 edge (seen slightly from above) and the black solder mask
+    s += `<rect x="${b.x}" y="${b.y + 3}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#6b6440"/>`;
+    s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#121417"/>`;
+    s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#fff" filter="url(#fMask)"/>`;
+    s += `<rect x="${b.x + .5}" y="${b.y + .5}" width="${b.w - 1}" height="${b.h - 1}" rx="${b.r}" fill="none" stroke="#2c3036" stroke-width="1.2"/>`;
+    // mounting holes
+    for (const [x, y] of [[b.x + 30, b.y + 30], [b.x + b.w - 30, b.y + 30], [b.x + 30, b.y + b.h - 30], [b.x + b.w - 30, b.y + b.h - 30]]) {
+      s += `<circle cx="${x}" cy="${y}" r="15" fill="url(#gGold)"/><circle cx="${x}" cy="${y}" r="8.5" fill="#07080a"/><circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/>`;
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; s += `<circle cx="${(x + Math.cos(a) * 11.5).toFixed(1)}" cy="${(y + Math.sin(a) * 11.5).toFixed(1)}" r="1.1" fill="#3a2a0c"/>`; }
+    }
+    return s;
+  }
+
+  function traces() {
+    let s = '<g clip-path="url(#cBoard)">';
+    const draw = (pts, w, power) => {
+      let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        const [x1, y1] = pts[i - 1], [x2, y2] = pts[i];
+        const dx = x2 - x1, dy = y2 - y1, ax = Math.abs(dx), ay = Math.abs(dy);
+        if (ax > ay) d += ` L${(x2 - Math.sign(dx) * ay).toFixed(1)} ${y1.toFixed(1)}`;
+        else d += ` L${x1.toFixed(1)} ${(y2 - Math.sign(dy) * ax).toFixed(1)}`;
+        d += ` L${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      }
+      return `<path d="${d}" fill="none" stroke="#1c2024" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<path d="${d}" fill="none" stroke="#2d3339" stroke-width="${w * 0.42}" stroke-linecap="round" stroke-linejoin="round" transform="translate(-.6 -.8)" opacity="${power ? .8 : .65}"/>`;
+    };
+    for (const n of C.NETS) {
+      const pts = n.pads.map(p => { const [ref, pad] = p.includes('.') ? p.split('.') : [p, null]; return padPos(ref, pad); });
+      s += draw(pts, n.power ? 9 : 5, n.power);
+    }
+    // a few stitching vias (ground plane)
+    const r = rnd('vias');
+    for (let i = 0; i < 26; i++) {
+      const x = BOARD.x + 70 + r() * (BOARD.w - 140), y = BOARD.y + 60 + r() * (BOARD.h - 120);
+      if (nearPart(x, y, 34)) continue;
+      s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="url(#gGold)" opacity=".85"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" fill="#050607"/>`;
+    }
+    return s + '</g>';
+  }
+
+  function nearPart(x, y, m) {
+    for (const p of C.PARTS) {
+      const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
+      const w = (vertical ? f[1] : f[0]) / 2 + (p.kind === 'res' || p.kind === 'diode' ? 40 : 10) + m;
+      const h = (vertical ? f[0] : f[1]) / 2 + m;
+      if (Math.abs(x - p.x) < w && Math.abs(y - p.y) < h) return true;
+    }
+    for (const t of C.TESTPOINTS) if (Math.hypot(x - t.x, y - t.y) < 30 + m) return true;
+    if (y > 600 && x > 860) return true; // maker tag
+    if (y < 110 && x > 680 && x < 1120) return true; // title
+    return false;
+  }
+
+  // dust specks, a lint fibre and two faint finger smudges — only on free board areas
+  function grime() {
+    let s = '<g clip-path="url(#cBoard)">';
+    const r = rnd('dust-d1y');
+    let placed = 0;
+    for (let i = 0; i < 400 && placed < 70; i++) {
+      const x = BOARD.x + 20 + r() * (BOARD.w - 40), y = BOARD.y + 20 + r() * (BOARD.h - 40);
+      if (nearPart(x, y, 6)) continue;
+      placed++;
+      const rr = 0.5 + r() * r() * 1.8, o = 0.18 + r() * 0.35;
+      s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr.toFixed(2)}" fill="#d8d2c4" opacity="${o.toFixed(2)}"/>`;
+    }
+    // lint fibre in a free spot
+    s += `<path d="M362 466 q10 -6 18 -2 t16 3 q5 2 9 -3" fill="none" stroke="#cfc8b8" stroke-width=".7" opacity=".35"/>`;
+    s += `<path d="M1040 470 q-6 8 -2 14 t-4 11" fill="none" stroke="#d6cfbf" stroke-width=".6" opacity=".3"/>`;
+    // grease: faint finger-print smudges (low contrast, below the parts)
+    s += `<ellipse cx="380" cy="640" rx="26" ry="16" fill="#9aa3ad" opacity=".05" filter="url(#fSmudge)"/>`;
+    s += `<g opacity=".05" transform="translate(1060 545) rotate(-24)">` +
+      [0, 1, 2, 3, 4, 5].map(i => `<ellipse cx="0" cy="0" rx="${16 - i * 2.4}" ry="${11 - i * 1.6}" fill="none" stroke="#c9d1d9" stroke-width=".9"/>`).join('') + '</g>';
+    return s + '</g>';
+  }
+
+  function silkText(x, y, t, size, anchor, extra) {
+    return `<text x="${x}" y="${y}" font-family="'IBM Plex Mono', ui-monospace, monospace" font-weight="600" font-size="${size}" fill="#ece6d6" fill-opacity=".9" text-anchor="${anchor || 'middle'}" letter-spacing=".5" ${extra || ''}>${t}</text>`;
+  }
+
+  function silkscreen() {
+    let s = '';
+    s += silkText(BOARD.x + 650, BOARD.y + 50, 'D1Y · KICK', 26, 'start', 'letter-spacing="4"');
+    s += silkText(BOARD.x + 650, BOARD.y + 74, 'BRIDGED-T DRUM VOICE · REV 1', 13, 'start', 'letter-spacing="2" fill-opacity=".7"');
+    s += silkText(BOARD.x + BOARD.w - 60, BOARD.y + BOARD.h - 24, 'SWTDR34MZ', 16, 'end', 'letter-spacing="3" fill-opacity=".8"');
+    s += silkText(BOARD.x + BOARD.w - 60, BOARD.y + BOARD.h - 46, 'SWTD AUDIO · DIY', 11, 'end', 'letter-spacing="2" fill-opacity=".55"');
+    // signal-flow arrows
+    s += `<path d="M150 255 h40 m-6 -5 l6 5 -6 5" fill="none" stroke="#ece6d6" stroke-opacity=".35" stroke-width="1.6"/>`;
+    // power warning near the header
+    return s;
+  }
+
+  function testpoints(active) {
+    let s = '';
+    for (const t of C.TESTPOINTS) {
+      const on = active === t.node;
+      s += `<g class="tp" data-tp="${t.node}" style="cursor:pointer">` +
+        `<circle cx="${t.x}" cy="${t.y}" r="22" fill="transparent"/>` +
+        `<circle cx="${t.x}" cy="${t.y}" r="10" fill="url(#gGold)"/><circle cx="${t.x}" cy="${t.y}" r="4" fill="#0a0b0c"/>` +
+        `<circle cx="${t.x}" cy="${t.y}" r="13.5" fill="none" stroke="#ece6d6" stroke-opacity=".75" stroke-width="1.4"/>` +
+        silkText(t.x, t.y - 20, t.label, 13) +
+        (on ? `<circle cx="${t.x}" cy="${t.y}" r="18" fill="none" stroke="var(--amber)" stroke-width="2.5" class="pulse"/>` : '') +
+        '</g>';
+    }
+    return s;
+  }
+
+  // ---------- footprint (empty) ----------
+  function footprint(p, state, opts) {
+    const f = FOOT[p.kind];
+    const padsL = PADS[p.kind];
+    let s = `<g transform="translate(${p.x} ${p.y}) rotate(${p.rot}) scale(${S})">`;
+    const silk = 'fill="none" stroke="#ece6d6" stroke-opacity=".8" stroke-width="1.5"';
+    if (p.kind === 'res' || p.kind === 'diode') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" rx="2" ${silk}/>`;
+      s += `<line x1="${-f[0] / 2}" y1="0" x2="-30" y2="0" ${silk}/><line x1="${f[0] / 2}" y1="0" x2="30" y2="0" ${silk}/>`;
+      if (p.kind === 'diode') s += `<line x1="${f[0] / 2 - 5}" y1="${-f[1] / 2}" x2="${f[0] / 2 - 5}" y2="${f[1] / 2}" ${silk} stroke-width="3"/>`;
+    } else if (p.kind === 'cer' || p.kind === 'led' || p.kind === 'elec') {
+      s += `<circle r="${f[0] / 2}" ${silk}/>`;
+      if (p.kind === 'elec') s += `<path d="M${f[0] / 2} 0 A${f[0] / 2} ${f[0] / 2} 0 0 1 ${-f[0] / 2 * 0} ${f[0] / 2}" fill="none"/><path d="M0 ${-f[0] / 2} A${f[0] / 2} ${f[0] / 2} 0 0 1 0 ${f[0] / 2} Z" fill="#ece6d6" fill-opacity=".22"/>` + silkText(-15, -10, '+', 13);
+      if (p.kind === 'led') s += `<line x1="${f[0] / 2 - 4}" y1="-9" x2="${f[0] / 2 - 4}" y2="9" ${silk}/>`;
+    } else if (p.kind === 'dip8') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" ${silk}/><path d="M${-f[0] / 2} -7 a7 7 0 0 1 0 14" ${silk}/>`;
+      s += `<circle cx="-22.5" cy="36" r="2.5" fill="#ece6d6" fill-opacity=".8"/>`;
+    } else if (p.kind === 'to92') {
+      s += `<path d="M-17 4 A17 17 0 1 1 17 4 Z" ${silk}/>`;
+    } else if (p.kind === 'pot') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1] - 8}" rx="3" ${silk}/><circle r="16" ${silk} stroke-dasharray="3 3"/>`;
+    } else if (p.kind === 'jack') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" rx="2" ${silk}/><circle r="13" ${silk}/>`;
+    } else if (p.kind === 'header') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" ${silk}/><rect x="-10" y="${f[1] / 2 - 2}" width="20" height="6" fill="#ece6d6" fill-opacity=".8"/>`;
+      s += `<rect x="${-f[0] / 2 + 2}" y="${-f[1] / 2 + 2}" width="12" height="${f[1] - 4}" fill="#c8402c" fill-opacity=".55"/>`;
+    } else {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" ${silk}/>`;
+    }
+    // pads
+    for (const k in padsL) {
+      const [x, y] = padsL[k];
+      const sq = (p.kind === 'dip8' && k === '1') || (p.kind === 'elec' && k === '1') || (p.kind === 'header' && k === 'N');
+      const r = p.kind === 'header' || p.kind === 'dip8' || p.kind === 'to92' ? 5.4 : 6.2;
+      s += sq ? `<rect x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 2}" fill="url(#gGold)"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#gGold)"/>`;
+      s += `<circle cx="${x}" cy="${y}" r="${r * 0.42}" fill="#060708"/>`;
+    }
+    s += '</g>';
+    // labels (not rotated, always readable)
+    const lab = refLabelPos(p);
+    s += silkText(lab[0], lab[1], p.ref, 15);
+    if (p.kind === 'pot') s += silkText(p.x, p.y - 50, p.label, 18, 'middle', 'letter-spacing="2"');
+    if (p.kind === 'jack') s += silkText(p.x, p.y - 42, p.label, 15, 'middle', 'letter-spacing="2"');
+    return s;
+  }
+
+  function refLabelPos(p) {
+    const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
+    if (p.kind === 'pot') return [p.x - 50, p.y + 62];
+    if (p.kind === 'jack') return [p.x, p.y + 52];
+    if (p.kind === 'header') return [p.x, p.y - 36];
+    if (p.kind === 'dip8') return [p.x, p.y - 42];
+    if (vertical) return [p.x + (p.kind === 'diode' ? 0 : 26), p.kind === 'diode' ? p.y - 50 : p.y + 5];
+    return [p.x, p.y - (f[1] / 2) - 8];
+  }
+
+  // ---------- placed parts ----------
+  const BAND = ['#151515', '#6b3a1e', '#c4261d', '#e8701e', '#f2c81d', '#2f8f3a', '#2457b8', '#7d3fa6', '#8a8a8a', '#f2f2f2'];
+  function bands(value) {
+    let v = C.parseValue(value);
+    let exp = 0;
+    while (v >= 100) { v /= 10; exp++; }
+    while (v < 10 && exp > -2) { v *= 10; exp--; }
+    const d = Math.round(v);
+    return [BAND[Math.floor(d / 10)], BAND[d % 10], exp >= 0 ? BAND[exp] : '#c9a24a', '#c9a24a'];
+  }
+
+  function solder(x, y, r) {
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#gSolder)"/><circle cx="${x - r * .32}" cy="${y - r * .36}" r="${r * .26}" fill="#fff" opacity=".85"/>`;
+  }
+
+  function part(p, st, extra, opts) {
+    extra = extra || {};
+    const r = rnd(p.ref + (st.value || ''));
+    const jitter = (r() - 0.5) * (p.kind === 'pot' || p.kind === 'jack' || p.kind === 'header' ? 0.6 : 3.2);
+    const flip = st.flipped ? 180 : 0;
+    const padsL = PADS[p.kind];
+    let s = `<g class="pb"><g transform="translate(${p.x} ${p.y}) rotate(${p.rot}) scale(${opts && opts.icon ? 1 : S})">`;
+    // solder joints on all pads
+    for (const k in padsL) { const [x, y] = padsL[k]; s += solder(x, y, p.kind === 'header' || p.kind === 'dip8' ? 5.2 : 6); }
+    s += `<g transform="rotate(${(jitter + flip).toFixed(2)})">`;
+    s += drawBody(p, st, r, extra);
+    s += '</g></g></g>';
+    return s;
+  }
+
+  function shadow(w, h, rx, dx, dy) {
+    return `<rect x="${-w / 2 + (dx || 4)}" y="${-h / 2 + (dy || 5)}" width="${w}" height="${h}" rx="${rx || 3}" fill="#000" opacity=".55" filter="url(#fSoft)"/>`;
+  }
+
+  function drawBody(p, st, r, extra) {
+    let s = '';
+    const tint = (base, amt) => base; // hook for future variation
+    switch (p.kind) {
+      case 'res': {
+        const b = bands(st.value);
+        const hue = 36 + r() * 6, light = 70 + r() * 6;
+        s += `<path d="M-36 0 H-21 M21 0 H36" stroke="url(#gLead)" stroke-width="3.2" stroke-linecap="round"/>`;
+        s += shadow(44, 15, 7);
+        s += `<path d="M-22 -6 q0 -2.5 3 -2.5 h5 q2 1.6 4 1.6 h20 q2 0 4 -1.6 h5 q3 0 3 2.5 v12 q0 2.5 -3 2.5 h-5 q-2 -1.6 -4 -1.6 h-20 q-2 0 -4 1.6 h-5 q-3 0 -3 -2.5 z" fill="hsl(${hue} 42% ${light}%)"/>`;
+        const xs = [-15, -8, -1, 13];
+        b.forEach((c, i) => { s += `<rect x="${xs[i] - 1.9}" y="${i === 0 || i === 3 ? -8.5 : -7}" width="3.8" height="${i === 0 || i === 3 ? 17 : 14}" fill="${c}"/>`; });
+        s += `<path d="M-22 -6 q0 -2.5 3 -2.5 h5 q2 1.6 4 1.6 h20 q2 0 4 -1.6 h5 q3 0 3 2.5 v12 q0 2.5 -3 2.5 h-5 q-2 -1.6 -4 -1.6 h-20 q-2 0 -4 1.6 h-5 q-3 0 -3 -2.5 z" fill="url(#gResBody)"/>`;
+        s += `<path d="M-18 -6 h36" stroke="#fff" stroke-opacity=".5" stroke-width="1.1" stroke-linecap="round"/>`;
+        break;
+      }
+      case 'film': {
+        const col = ['#c8322a', '#b92b25', '#cf3a2c'][Math.floor(r() * 3)];
+        s += shadow(48, 22, 2, 5, 6);
+        s += `<rect x="-24" y="-11" width="48" height="22" rx="2.5" fill="${col}"/>`;
+        s += `<rect x="-24" y="-11" width="48" height="22" rx="2.5" fill="url(#gBox)"/>`;
+        s += `<rect x="-22.5" y="-9.6" width="45" height="2" rx="1" fill="#fff" opacity=".28"/>`;
+        s += `<text x="0" y="4.2" font-family="Arial, sans-serif" font-weight="700" font-size="9.5" fill="#f3e9dc" text-anchor="middle" opacity=".92">${st.value} 63V</text>`;
+        break;
+      }
+      case 'cer': {
+        s += `<circle cx="3.5" cy="4.5" r="14" fill="#000" opacity=".5" filter="url(#fSoft)"/>`;
+        s += `<ellipse cx="0" cy="0" rx="14" ry="13" fill="url(#gDisc)"/>`;
+        s += `<ellipse cx="-4" cy="-5" rx="6" ry="3.2" fill="#fff" opacity=".28" transform="rotate(-25)"/>`;
+        s += `<text x="0" y="3.5" font-family="Arial, sans-serif" font-weight="700" font-size="9" fill="#3b1606" text-anchor="middle" opacity=".85">${capCode(st.value)}</text>`;
+        break;
+      }
+      case 'elec': {
+        const rr = st.value === '47u' ? 21 : st.value === '1u' ? 15 : 18;
+        const sleeve = r() > .5 ? '#1d2a4a' : '#202d50';
+        s += `<circle cx="5" cy="6" r="${rr}" fill="#000" opacity=".55" filter="url(#fSoft)"/>`;
+        s += `<circle r="${rr}" fill="${sleeve}"/>`;
+        // minus stripe on the sleeve (pad 2 side)
+        s += `<path d="M${rr * .5} ${-rr * .866} A${rr} ${rr} 0 0 1 ${rr * .5} ${rr * .866} L${rr * .38} ${rr * .66} A${rr * .76} ${rr * .76} 0 0 0 ${rr * .38} ${-rr * .66} Z" fill="#b9c2d4" opacity=".75"/>`;
+        s += `<circle r="${rr * .64}" fill="url(#gCanTop)"/><circle r="${rr * .64}" fill="none" stroke="#11182b" stroke-width="1.4"/>`;
+        // vent cross
+        s += `<path d="M${-rr * .38} 0 H${rr * .38} M0 ${-rr * .38} V${rr * .38}" stroke="#4d545b" stroke-width="1.6"/>`;
+        s += `<text x="${rr * .66}" y="4" font-family="Arial" font-weight="900" font-size="10" fill="#1a2238" text-anchor="middle">−</text>`;
+        break;
+      }
+      case 'dip8': {
+        // legs
+        for (let i = 0; i < 4; i++) {
+          const x = -22.5 + i * 15;
+          s += `<rect x="${x - 3}" y="16" width="6" height="9" rx="1" fill="url(#gLead)"/><rect x="${x - 3}" y="-25" width="6" height="9" rx="1" fill="url(#gLead)"/>`;
+        }
+        s += shadow(66, 34, 3, 5, 6);
+        s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="#17181a"/>`;
+        s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="url(#gChipSheen)"/>`;
+        s += `<path d="M-33 -6 a6 6 0 0 1 0 12" fill="#0a0a0b"/>`;
+        s += `<circle cx="-24" cy="9" r="2.4" fill="#0b0b0c"/>`;
+        s += `<text x="4" y="-1" font-family="Arial, sans-serif" font-weight="700" font-size="10.5" fill="#c9c9c4" text-anchor="middle" opacity=".85">TL072CP</text>`;
+        s += `<text x="4" y="11" font-family="Arial, sans-serif" font-size="7.5" fill="#b9b9b4" text-anchor="middle" opacity=".6">D1Y 2648</text>`;
+        if (extra.hot) s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="#ff4a1a" opacity=".22" filter="url(#fSoft)"/>`;
+        break;
+      }
+      case 'to92': {
+        s += `<path d="M-14 6 A15 15 0 1 1 14 6 Z" transform="translate(4 5)" fill="#000" opacity=".5" filter="url(#fSoft)"/>`;
+        s += `<path d="M-14.5 5 A15.5 15.5 0 1 1 14.5 5 Z" fill="#18191b"/>`;
+        s += `<path d="M-14.5 5 A15.5 15.5 0 1 1 14.5 5 Z" fill="url(#gChipSheen)"/>`;
+        s += `<text x="0" y="-3" font-family="Arial, sans-serif" font-weight="700" font-size="7.5" fill="#cfcfca" text-anchor="middle" opacity=".8">BC547</text>`;
+        break;
+      }
+      case 'diode': {
+        s += `<path d="M-30 0 H-11 M11 0 H30" stroke="url(#gLead)" stroke-width="2.6" stroke-linecap="round"/>`;
+        s += shadow(22, 9, 4.5, 3, 4);
+        s += `<rect x="-11" y="-4.6" width="22" height="9.2" rx="4.4" fill="#d9772a" opacity=".92"/>`;
+        s += `<rect x="-6" y="-1.2" width="12" height="2.4" fill="#5b5f63" opacity=".8"/>`;
+        s += `<rect x="5.5" y="-4.6" width="3.4" height="9.2" fill="#121212"/>`;
+        s += `<rect x="-10" y="-3.6" width="20" height="2" rx="1" fill="#fff" opacity=".55"/>`;
+        break;
+      }
+      case 'led': {
+        if (extra.ledLevel > 0) s += `<circle r="${26 + extra.ledLevel * 18}" fill="url(#gLedGlow)" opacity="${0.4 + extra.ledLevel * .6}"/>`;
+        s += `<circle cx="3" cy="4" r="11" fill="#000" opacity=".5" filter="url(#fSoft)"/>`;
+        s += `<path d="M-11 0 A11 11 0 1 1 8 7.5 L8 -7.5 A11 11 0 0 1 -11 0" fill="#8d1b12"/>`;
+        s += `<circle r="9" fill="url(#${extra.ledLevel > 0 ? 'gLedOn' : 'gLedOff'})"/>`;
+        s += `<ellipse cx="-3" cy="-3.5" rx="3.5" ry="2.2" fill="#fff" opacity=".7" transform="rotate(-30)"/>`;
+        break;
+      }
+      case 'pot': {
+        const tint = 18 + Math.floor(r() * 6);
+        s += shadow(58, 52, 4, 6, 8);
+        s += `<rect x="-29" y="-27" width="58" height="52" rx="3" fill="rgb(${tint},${tint + 2},${tint + 5})"/>`;
+        s += `<rect x="-29" y="-27" width="58" height="52" rx="3" fill="url(#gBox)" opacity=".6"/>`;
+        // mounting tabs
+        s += `<rect x="-33" y="-6" width="5" height="12" fill="url(#gLead)"/><rect x="28" y="-6" width="5" height="12" fill="url(#gLead)"/>`;
+        // bushing + knurled shaft, slot shows the position
+        s += `<circle r="18" fill="url(#gNut)"/><circle r="18" fill="none" stroke="#2f3439" stroke-width="1"/>`;
+        s += `<circle r="12.5" fill="url(#gKnurl)"/>`;
+        for (let i = 0; i < 18; i++) { const a = i * 20; s += `<line x1="0" y1="-12.5" x2="0" y2="-9.8" stroke="#3c4248" stroke-width="1" transform="rotate(${a})"/>`; }
+        const ang = -135 + (extra.pos == null ? 0.5 : extra.pos) * 270;
+        s += `<g transform="rotate(${ang.toFixed(1)})"><rect x="-1.6" y="-11" width="3.2" height="22" rx="1" fill="#2a2f34"/><rect x="-1.6" y="-11" width="3.2" height="5" rx="1" fill="#d34d2a"/></g>`;
+        s += `<text x="0" y="21.5" font-family="Arial" font-size="6.5" font-weight="700" fill="#b8bec4" text-anchor="middle" opacity=".7">${p.ref === 'RV2' ? 'B1M' : 'B100K'}</text>`;
+        break;
+      }
+      case 'jack': {
+        s += shadow(40, 46, 3, 5, 7);
+        s += `<rect x="-20" y="-23" width="40" height="46" rx="2.5" fill="#141517"/>`;
+        s += `<rect x="-20" y="-23" width="40" height="46" rx="2.5" fill="url(#gChipSheen)"/>`;
+        s += `<polygon points="${hex(15.5)}" fill="url(#gNut)" transform="rotate(${(r() * 30).toFixed(1)})"/>`;
+        s += `<circle r="11" fill="#9aa1a8"/><circle r="9.2" fill="url(#gNut)"/><circle r="5.2" fill="#050506"/><circle r="5.2" fill="none" stroke="#000" stroke-width="1.5"/>`;
+        break;
+      }
+      case 'header': {
+        s += shadow(96, 44, 2, 6, 7);
+        s += `<rect x="-48" y="-22" width="96" height="44" rx="2" fill="#151618"/>`;
+        s += `<rect x="-48" y="-22" width="96" height="44" rx="2" fill="url(#gChipSheen)"/>`;
+        s += `<rect x="-42" y="-16" width="84" height="32" fill="#0b0c0d"/>`;
+        s += `<rect x="-9" y="16" width="18" height="6" fill="#0b0c0d"/>`;
+        for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) {
+          const x = -32 + i * 16, y = -9 + j * 18;
+          s += `<rect x="${x - 2.6}" y="${y - 2.6}" width="5.2" height="5.2" fill="url(#gGold)"/>`;
+        }
+        s += `<text x="-38" y="31" font-family="Arial" font-size="8" font-weight="700" fill="#e05a45" opacity=".85">-12V</text>`;
+        break;
+      }
+    }
+    return s;
+  }
+
+  function hex(r) { const a = []; for (let i = 0; i < 6; i++) { const t = Math.PI / 6 + i * Math.PI / 3; a.push((Math.cos(t) * r).toFixed(1) + ',' + (Math.sin(t) * r).toFixed(1)); } return a.join(' '); }
+  function capCode(v) {
+    const pf = C.parseValue(v) / 1e-12;
+    let exp = 0, m = pf; while (m >= 100) { m /= 10; exp++; }
+    return `${Math.round(m)}${exp}`;
+  }
+
+  // the global lamp: soft warm light from the top left, its reflection only visible in patches
+  function lamp() {
+    return `<g clip-path="url(#cBoard)" pointer-events="none">` +
+      `<rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}" fill="url(#gLamp)"/>` +
+      `<g filter="url(#fSpec)"><ellipse cx="300" cy="170" rx="300" ry="160" fill="#fff8ea" opacity=".05"/></g>` +
+      `<rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}" fill="url(#gVignette)"/></g>`;
+  }
+
+  // one footprint (+ part if placed) as its own group, so the app can redraw a single part
+  function fpGroup(p, boardState, opts) {
+    opts = opts || {};
+    const d = opts.d || {};
+    const st = boardState.parts[p.ref];
+    const cls = ['fp', p.kind, opts.highlight && opts.highlight.has(p.ref) ? 'hl' : '', opts.selected === p.ref ? 'sel' : '', st.placed ? 'placed' : 'empty', opts.clickable && opts.clickable(p) ? 'clickable' : ''].join(' ');
+    let s = `<g class="${cls}" data-ref="${p.ref}">`;
+    s += footprint(p, st);
+    if (st.placed) {
+      const extra = { pos: boardState.pots[p.ref], ledLevel: p.ref === 'D4' && !st.flipped ? d.ledLevel || 0 : 0, hot: p.ref === 'U1' && st.flipped && d.power };
+      s += part(p, st, extra);
+    }
+    const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
+    const hw = (vertical ? f[1] : f[0]) / 2 + (p.kind === 'res' || p.kind === 'diode' ? (vertical ? 6 : 30) : 8);
+    const hh = (vertical ? f[0] : f[1]) / 2 + (p.kind === 'res' || p.kind === 'diode' ? (vertical ? 30 : 6) : 8);
+    s += `<rect class="hit" fill="transparent" x="${p.x - hw}" y="${p.y - hh}" width="${hw * 2}" height="${hh * 2}" rx="6"/>`;
+    return s + '</g>';
+  }
+
+  // ---------- whole scene ----------
+  // opts: { highlight: Set(ref), selected: ref, d: analysis, probe: node, hot: bool }
+  function scene(boardState, opts) {
+    opts = opts || {};
+    const d = opts.d || {};
+    let s = opts.noDefs ? '' : `<defs>${defs()}</defs>`;
+    s += board() + traces() + grime() + silkscreen();
+    s += '<g id="parts">';
+    for (const p of C.PARTS) s += fpGroup(p, boardState, opts);
+    s += '</g>';
+    s += testpoints(opts.probe);
+    s += lamp();
+    return s;
+  }
+
+  // small stand-alone icon of a part (tray / quiz)
+  function icon(kind, value, opts) {
+    opts = opts || {};
+    const p = { ref: opts.ref || kind, kind, x: 0, y: 0, rot: 0 };
+    const st = { value: value, placed: true, flipped: false };
+    const f = FOOT[kind];
+    const w = (kind === 'res' || kind === 'diode' ? 84 : f[0] + 16), h = Math.max(f[1] + 22, 40);
+    return `<svg viewBox="${-w / 2} ${-h / 2} ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${opts.noDefs ? '' : `<defs>${defs()}</defs>`}${part(p, st, { pos: 0.5 }, { icon: true })}</svg>`;
+  }
+
+  const api = { W, H, BOARD, PADS, FOOT, scene, fpGroup, icon, bands, padPos, defs, part };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.D1Y = Object.assign(root.D1Y || {}, { art: api });
+})(typeof window !== 'undefined' ? window : globalThis);

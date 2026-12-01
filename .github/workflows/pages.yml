@@ -1,0 +1,73 @@
+# Tests, builds index.html and publishes the site after every push to main.
+# When VERSION is new, it also creates a GitHub release (tag v<VERSION>) with the notes from CHANGES.md.
+name: Publish site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        run: node test/core.test.js
+      - name: Build
+        run: |
+          node build.js
+          git diff --exit-code index.html || (echo "index.html is not up to date – run node build.js" && exit 1)
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site
+        run: |
+          node build.js
+          mkdir -p _site
+          cp index.html _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  release:
+    if: github.event_name != 'pull_request'
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release for a new VERSION
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V already released"; exit 0; fi
+          awk -v v="$V" '/^## /{on = ($2 == v); next} on' CHANGES.md > notes.md
+          printf '\n▶ Open D1Y: https://swtdr34mz-afk.github.io/D1Y/\n' >> notes.md
+          node build.js
+          cp index.html "D1Y-$V.html"
+          gh release create "v$V" "D1Y-$V.html" --title "D1Y $V" --notes-file notes.md

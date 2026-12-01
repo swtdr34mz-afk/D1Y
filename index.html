@@ -1,0 +1,2351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D1Y – DIY Synth Workbench</title>
+<meta name="description" content="Build your own synth modules part by part, hear every step, repair broken boards and learn with questions that adapt to you. Free, in the browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121417'/%3E%3Crect x='7' y='13' width='18' height='6' rx='3' fill='%23e8d9b0'/%3E%3Crect x='11' y='12' width='2.4' height='8' fill='%23c4261d'/%3E%3Crect x='15' y='12' width='2.4' height='8' fill='%237d3fa6'/%3E%3Crect x='19' y='12' width='2.4' height='8' fill='%23f2a93b'/%3E%3Ccircle cx='4' cy='16' r='2.6' fill='%23e3b85a'/%3E%3Ccircle cx='28' cy='16' r='2.6' fill='%23e3b85a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* D1Y – workbench look: dark slate anti-static mat, graphite panels, solder-iron amber */
+:root {
+  --mat: #1b2127;
+  --panel: #15181c;
+  --panel2: #1c2025;
+  --line: #2b3138;
+  --ink: #ece6d6;
+  --muted: #9ba3ab;
+  --amber: #f2a93b;
+  --amber2: #c7612a;
+  --good: #7fc26a;
+  --bad: #e0573c;
+  --sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--mat); color: var(--ink); font-family: var(--sans); font-size: 15px; }
+body {
+  background:
+    radial-gradient(circle at 25% 10%, rgba(255, 240, 220, .06), transparent 55%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 1px, transparent 1px 26px),
+    var(--mat);
+}
+button { font-family: inherit; }
+.app { min-height: 100%; display: flex; flex-direction: column; }
+
+/* header */
+.top { display: flex; align-items: center; gap: 14px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: rgba(12, 14, 16, .7); backdrop-filter: blur(6px); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+.logo { display: flex; align-items: baseline; gap: 10px; }
+.logo .word { font-family: var(--mono); font-weight: 700; font-size: 28px; letter-spacing: 3px; color: var(--ink); }
+.logo .word::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); margin-left: 6px; box-shadow: 0 0 10px var(--amber); vertical-align: middle; }
+.logo small { font-family: var(--mono); font-size: 11px; letter-spacing: 2px; color: var(--muted); }
+.tabs { display: flex; gap: 4px; background: #0d0f11; border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.tabs button { background: none; border: 0; color: var(--muted); font-family: var(--mono); font-weight: 700; font-size: 13px; letter-spacing: 1.5px; padding: 8px 14px; border-radius: 7px; cursor: pointer; }
+.tabs button:hover { color: var(--ink); }
+.tabs button.on { background: var(--panel2); color: var(--amber); box-shadow: inset 0 0 0 1px #3a3226; }
+.kits { display: flex; gap: 6px; }
+.kit { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: 1px; padding: 5px 9px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.kit.on { color: var(--ink); border-color: #4a3d28; background: #221d15; }
+.kit.locked { opacity: .55; }
+.kit small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.spacer { flex: 1; }
+.btn { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
+.btn:hover { border-color: #4a525b; }
+.btn.ghost { background: transparent; font-family: var(--mono); min-width: 40px; }
+.btn.primary { background: linear-gradient(#f4b552, #d9892c); color: #1a1208; border-color: #e09a3a; }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+/* layout */
+.layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; }
+.stage { position: relative; min-width: 0; }
+#board, #rack { width: 100%; height: auto; display: block; border-radius: 14px; user-select: none; touch-action: none; }
+#rack { box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+.panel { background: rgba(18, 21, 25, .92); border: 1px solid var(--line); border-radius: 14px; padding: 16px; position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.foot { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 16px 16px; }
+.foot a { color: var(--muted); }
+
+/* side panel content */
+h2 { font-family: var(--mono); font-size: 13px; letter-spacing: 2px; color: var(--muted); font-weight: 700; margin: 0 0 8px; text-transform: uppercase; }
+h3 { font-size: 21px; margin: 2px 0 10px; font-weight: 700; }
+p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
+.dots { display: flex; gap: 6px; margin: 4px 0 12px; }
+.dots button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: #101215; color: var(--muted); font-family: var(--mono); font-weight: 700; font-size: 13px; cursor: pointer; }
+.dots button.done { background: #2a2418; color: var(--amber); border-color: #5a4a2c; }
+.dots button.cur { box-shadow: 0 0 0 2px var(--amber); color: var(--ink); }
+.dots button:disabled { cursor: default; opacity: .5; }
+.tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.tray .pt { background: #101215; border: 1px solid var(--line); border-radius: 10px; padding: 6px 6px 8px; text-align: center; cursor: grab; touch-action: none; }
+.tray .pt:hover, .tray .pt.sel { border-color: var(--amber); }
+.tray .pt.used { opacity: .35; cursor: default; }
+.tray .pt svg { width: 100%; height: 44px; pointer-events: none; }
+.tray .pt b { display: block; font-family: var(--mono); font-size: 13px; }
+.tray .pt span { display: block; font-size: 12px; color: var(--muted); }
+.note { background: #1a1d21; border-left: 3px solid var(--amber); border-radius: 6px; padding: 10px 12px; font-size: 14px; color: #d9d3c4; margin: 0 0 12px; line-height: 1.45; }
+.note.good { border-left-color: var(--good); }
+.note.bad { border-left-color: var(--bad); }
+.note b { color: var(--ink); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.insp { background: #101215; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0; }
+.insp .ttl { display: flex; align-items: center; gap: 10px; }
+.insp .ttl svg { width: 90px; height: 46px; }
+.insp .ttl b { font-family: var(--mono); font-size: 18px; }
+.insp .ttl span { color: var(--muted); font-size: 13px; display: block; }
+.insp select { background: #1c2025; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font-family: var(--mono); font-size: 14px; }
+.warn { color: var(--bad); font-weight: 600; }
+.ok { color: var(--good); font-weight: 600; }
+
+/* bench: scope + trigger */
+.bench { margin: 14px -16px -16px; border-top: 1px solid var(--line); padding: 12px 16px 16px; position: sticky; bottom: -16px; background: rgba(18, 21, 25, .98); border-radius: 0 0 14px 14px; }
+.benchHead { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 13px; color: var(--muted); margin-bottom: 6px; gap: 8px; }
+.benchHead b { color: var(--amber); }
+#scope { width: 100%; height: 110px; display: block; border-radius: 8px; background: #0a0d0b; box-shadow: inset 0 0 0 1px #25302a, inset 0 0 30px rgba(0,0,0,.8); }
+.trig { margin-top: 10px; width: 100%; padding: 14px; border-radius: 12px; border: 1px solid #5a3a1c; background: radial-gradient(circle at 50% 30%, #3a2a17, #1d150c); color: var(--amber); font-family: var(--mono); font-weight: 700; font-size: 20px; letter-spacing: 4px; cursor: pointer; display: flex; justify-content: center; align-items: baseline; gap: 12px; }
+.trig small { font-size: 11px; letter-spacing: 1px; color: var(--muted); font-weight: 600; }
+.trig:active, .trig.hit { background: radial-gradient(circle at 50% 30%, #6a4418, #2f1f0d); box-shadow: 0 0 22px rgba(242, 169, 59, .35); }
+
+/* board interaction */
+.fp .hit { fill: transparent; stroke: transparent; stroke-width: 3; }
+.fp.placed:hover .hit, .fp.empty.clickable:hover .hit { stroke: rgba(236, 230, 214, .35); stroke-dasharray: 5 4; }
+.fp.hl.empty .hit { stroke: var(--amber); stroke-dasharray: 7 5; animation: march 1s linear infinite; fill: rgba(242, 169, 59, .06); }
+.fp.sel .hit { stroke: var(--amber); stroke-width: 3.5; stroke-dasharray: none; }
+.fp.drop .hit { fill: rgba(242, 169, 59, .18); }
+.fp { cursor: default; }
+.fp.clickable, .fp.placed { cursor: pointer; }
+.fp.pot.placed { cursor: ns-resize; }
+@keyframes march { to { stroke-dashoffset: -24; } }
+.pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { stroke-opacity: .25; } }
+.fp.just .pb { animation: drop .42s cubic-bezier(.2, .9, .3, 1.3); transform-box: fill-box; transform-origin: center; }
+@keyframes drop { from { transform: translateY(-18px) scale(1.08); opacity: 0; } to { transform: none; opacity: 1; } }
+.smoke { animation: smoke 1.1s ease-out forwards; }
+@keyframes smoke { from { opacity: .55; transform: translateY(0) scale(.6); } to { opacity: 0; transform: translateY(-34px) scale(1.6); } }
+.dragGhost { position: fixed; pointer-events: none; z-index: 50; width: 110px; height: 56px; transform: translate(-50%, -50%) rotate(-4deg); filter: drop-shadow(0 8px 10px rgba(0,0,0,.6)); }
+
+/* toast + modal */
+.toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: #0f1113ee; border: 1px solid var(--line); color: var(--ink); padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; text-align: center; }
+.toast.show { opacity: 1; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
+.modal[hidden] { display: none; }
+.modalBox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; max-width: 560px; }
+
+/* test mode */
+.tasks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.task { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #101215; border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; cursor: pointer; font-size: 13px; line-height: 1.25; text-align: left; color: var(--ink); width: 100%; }
+.task:hover { border-color: #4a525b; }
+.task.on { border-color: var(--amber); }
+.task .sc { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.task .sc.full { color: var(--good); }
+.meter { height: 12px; border-radius: 6px; background: #0c0e10; border: 1px solid var(--line); overflow: hidden; margin: 6px 0 4px; }
+.meter i { display: block; height: 100%; background: linear-gradient(90deg, #c7612a, #f2a93b, #7fc26a); transition: width .25s; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 12px; }
+.stats div { background: #101215; border: 1px solid var(--line); border-radius: 8px; padding: 7px 4px; text-align: center; font-family: var(--mono); }
+.stats b { display: block; font-size: 17px; color: var(--ink); }
+.stats span { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+
+/* school */
+.schoolStage { min-height: 520px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: radial-gradient(circle at 30% 10%, #252b31, #15191d); border: 1px solid var(--line); padding: 28px; }
+.qcard { width: 100%; max-width: 720px; }
+.qtop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-family: var(--mono); font-size: 13px; color: var(--muted); letter-spacing: 1px; }
+.lvlbar { display: flex; gap: 4px; }
+.lvlbar i { width: 26px; height: 8px; border-radius: 4px; background: #2a3036; }
+.lvlbar i.on { background: var(--amber); }
+.qtext { font-size: 24px; font-weight: 600; line-height: 1.35; margin: 6px 0 18px; }
+.qpic { display: flex; justify-content: center; margin: 0 0 18px; }
+.qpic svg { width: 260px; height: 90px; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.answers button { text-align: left; background: #101215; border: 1px solid var(--line); color: var(--ink); border-radius: 12px; padding: 14px 16px; font-size: 17px; cursor: pointer; line-height: 1.35; }
+.answers button:hover:not(:disabled) { border-color: var(--amber); }
+.answers button.right { border-color: var(--good); background: #16231a; }
+.answers button.wrongpick { border-color: var(--bad); background: #2a1612; }
+.answers button:disabled { cursor: default; }
+.listen { display: flex; gap: 10px; margin-bottom: 16px; }
+.listen button { flex: 1; }
+.why { margin-top: 16px; }
+
+/* rack */
+.knob, .jack, .stepbtn, .runbtn, .plug { -webkit-tap-highlight-color: transparent; }
+.jack:hover circle:first-child { fill: rgba(242, 169, 59, .12); }
+
+@media (max-width: 980px) {
+  .layout { grid-template-columns: 1fr; padding: 10px; }
+  .panel { position: static; max-height: none; }
+  .bench { position: static; }
+  .answers { grid-template-columns: 1fr; }
+  .qtext { font-size: 20px; }
+  .kits { display: none; }
+  .logo small { display: none; }
+}
+@media (max-width: 980px) { .trig small { display: none; } }
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="gdefs"></defs></svg>
+<div class="app" id="app">
+  <header class="top">
+    <div class="logo"><span class="word">D1Y</span><small id="tagline"></small></div>
+    <nav class="tabs" id="tabs">
+      <button data-mode="build"></button><button data-mode="test"></button><button data-mode="school"></button><button data-mode="rack"></button>
+    </nav>
+    <div class="kits" id="kits"></div>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="helpBtn">?</button>
+    <button class="btn ghost" id="langBtn">DE</button>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <svg id="board" viewBox="0 0 1200 700" xmlns="http://www.w3.org/2000/svg" aria-label="PCB"></svg>
+      <svg id="rack" viewBox="0 0 1200 560" xmlns="http://www.w3.org/2000/svg" aria-label="Rack" hidden></svg>
+      <div class="schoolStage" id="schoolStage" hidden></div>
+      <div class="toast" id="toast"></div>
+    </section>
+    <aside class="panel" id="panel">
+      <div id="side"></div>
+      <div class="bench" id="bench">
+        <div class="benchHead"><span id="probeLabel"></span><span id="measure"></span></div>
+        <canvas id="scope" width="680" height="220"></canvas>
+        <button class="trig" id="trigBtn"><span>TRIG</span><small id="trigHint"></small></button>
+      </div>
+    </aside>
+  </main>
+  <footer class="foot" id="foot"></footer>
+</div>
+<div class="modal" id="modal" hidden><div class="modalBox"><div id="modalBody"></div><button class="btn" id="modalClose"></button></div></div>
+<script>window.D1Y_VERSION = "0.1.0";</script>
+<script>
+// D1Y – UI texts (English default, German switch).
+(function (root) {
+  'use strict';
+  const T = {
+    tagline: ['DIY SYNTH WORKBENCH', 'DIY-SYNTH-WERKBANK'],
+    build: ['BUILD', 'BAUEN'], test: ['TEST', 'TEST'], school: ['SCHOOL', 'SCHULE'], rack: ['RACK', 'RACK'],
+    kits: ['Kits', 'Kits'], soon: ['soon', 'bald'],
+    step: ['Step', 'Schritt'], of: ['of', 'von'],
+    partsToPlace: ['Parts for this step', 'Bauteile für diesen Schritt'],
+    placeHint: ['Click a glowing footprint on the board – or drag a part onto it.', 'Klick auf einen leuchtenden Platz auf der Platine – oder zieh ein Bauteil darauf.'],
+    next: ['Next step', 'Nächster Schritt'], back: ['Back', 'Zurück'],
+    stepDone: ['Step done', 'Schritt geschafft'],
+    allDone: ['Module finished!', 'Modul fertig!'],
+    toRack: ['Open the RACK', 'Ab ins RACK'],
+    restart: ['Start over', 'Neu anfangen'],
+    restartQ: ['Desolder everything and start the KICK again?', 'Alles auslöten und die KICK neu anfangen?'],
+    trig: ['TRIG', 'TRIG'], trigHint: ['Space bar', 'Leertaste'],
+    probe: ['Probe', 'Tastkopf'], probeAt: ['Probe at', 'Tastkopf an'],
+    probeNone: ['nothing to hear yet', 'noch nichts zu hören'],
+    probeJack: ['OUT jack', 'OUT-Buchse'],
+    scopeTitle: ['Scope', 'Oszilloskop'],
+    notYet: ['Not yet – that part belongs to step', 'Noch nicht – das Bauteil gehört zu Schritt'],
+    wrongSpot: ['That part does not fit here.', 'Das Bauteil passt hier nicht hin.'],
+    tip: ['Tip', 'Tipp'],
+    value: ['Value', 'Wert'], flip: ['Turn round', 'Umdrehen'], remove: ['Desolder', 'Auslöten'], place: ['Solder in', 'Einlöten'],
+    orientationOk: ['Orientation: correct', 'Richtung: richtig'], orientationBad: ['Orientation: reversed!', 'Richtung: falsch herum!'],
+    noPart: ['Empty footprint', 'Leerer Platz'],
+    clickPart: ['Click a part on the board to look at it, swap its value or turn it round.', 'Klick auf ein Bauteil, um es anzusehen, den Wert zu tauschen oder es umzudrehen.'],
+    experiment: ['Experiment', 'Experimentieren'],
+    // test mode
+    tasks: ['Tasks', 'Aufgaben'], targets: ['Sound targets', 'Klangziele'], repairs: ['Repair jobs', 'Reparaturen'],
+    playTarget: ['▶ Target', '▶ Ziel'], playMine: ['▶ Yours', '▶ Deins'],
+    match: ['Match', 'Treffer'], solved: ['Solved!', 'Gelöst!'], hint: ['Hint', 'Tipp'], reset: ['Reset task', 'Aufgabe zurücksetzen'],
+    repairHelp: ['Click the test points TP1–TP3 to move the probe, then TRIG. Fix the faulty part with the inspector.', 'Klick auf die Testpunkte TP1–TP3, um den Tastkopf umzusetzen, dann TRIG. Reparier das kaputte Bauteil im Inspektor.'],
+    pickTask: ['Pick a task.', 'Wähl eine Aufgabe.'],
+    pitch: ['Pitch', 'Tonhöhe'], decay: ['Decay', 'Ausklang'], punch: ['Punch', 'Punch'], drive: ['Drive', 'Drive'],
+    // school
+    level: ['Level', 'Stufe'], streak: ['Streak', 'Serie'], answered: ['Answered', 'Beantwortet'], right: ['Right', 'Richtig'],
+    correct: ['Correct!', 'Richtig!'], wrong: ['Not quite.', 'Nicht ganz.'], nextQ: ['Next question', 'Nächste Frage'],
+    listenA: ['▶ Kick A', '▶ Kick A'], listenB: ['▶ Kick B', '▶ Kick B'],
+    schoolIntro: ['Questions adapt to you: right answers make them trickier, wrong ones come with an explanation and an easier one next.', 'Die Fragen passen sich an: Richtige Antworten machen sie kniffliger, falsche bekommen eine Erklärung und danach eine leichtere.'],
+    resetSchool: ['Reset level', 'Stufe zurücksetzen'],
+    // rack
+    rackHint: ['No pre-wiring – patch it yourself: STEP TRIG OUT → KICK TRIG, KICK OUT → MONITOR IN. Then RUN.', 'Nichts ist vorverkabelt – patch selbst: STEP TRIG OUT → KICK TRIG, KICK OUT → MONITOR IN. Dann RUN.'],
+    rackLocked: ['Build the KICK first (BUILD tab) – or borrow a factory-built one.', 'Bau zuerst die KICK (Tab BAUEN) – oder leih dir eine fertige.'],
+    borrow: ['Borrow a built one', 'Fertige ausleihen'],
+    run: ['RUN', 'RUN'], stop: ['STOP', 'STOP'], bpm: ['BPM', 'BPM'],
+    patched: ['Patched – press RUN.', 'Verkabelt – drück RUN.'],
+    cableHint: ['Drag from jack to jack. Click a plug to pull it.', 'Von Buchse zu Buchse ziehen. Klick auf einen Stecker zieht ihn raus.'],
+    help: ['Help', 'Hilfe'],
+    helpText: ['D1Y teaches you how synth circuits work by building them. BUILD walks you through every part. TEST gives you sound targets and broken boards to repair. SCHOOL asks questions that adapt to what you know. RACK is where your finished modules get patched and played. Your progress is saved in this browser.',
+      'D1Y bringt dir bei, wie Synth-Schaltungen funktionieren – indem du sie baust. BAUEN führt dich durch jedes Bauteil. TEST gibt dir Klangziele und kaputte Platinen zum Reparieren. SCHULE stellt Fragen, die sich deinem Wissen anpassen. Im RACK werden deine fertigen Module verkabelt und gespielt. Dein Fortschritt wird in diesem Browser gespeichert.'],
+    close: ['Close', 'Schließen'],
+    footer: ['Part of SWTD AUDIO · Inspired by DIY learning kits like the Erica Synths EDU series. Not affiliated.', 'Teil von SWTD AUDIO · Inspiriert von DIY-Lernkits wie der Erica Synths EDU-Reihe. Keine Verbindung zum Hersteller.'],
+  };
+  let lang = 'en';
+  try { const s = localStorage.getItem('d1y.lang'); if (s === 'de' || s === 'en') lang = s; else if ((navigator.language || '').startsWith('de')) lang = 'de'; } catch (e) { /* storage blocked */ }
+  function t(k) { const v = T[k]; return v ? v[lang === 'de' ? 1 : 0] : k; }
+  function tr(o) { return o ? (o[lang] || o.en) : ''; }
+  function setLang(l) { lang = l; try { localStorage.setItem('d1y.lang', l); } catch (e) { /* ignore */ } }
+  function getLang() { return lang; }
+  root.D1Y = Object.assign(root.D1Y || {}, { i18n: { t, tr, setLang, getLang } });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – circuit definition and analysis for the KICK kit.
+// Pure logic (no DOM): runs in the browser and in Node (tests).
+// A board state says which parts are placed, with which value and orientation.
+// analyze() turns that into the parameters the sound engine needs, plus
+// diagnostics (what works, what is missing, what is wrong).
+
+(function (root) {
+  'use strict';
+
+  // ---------- values ----------
+  const MULT = { p: 1e-12, n: 1e-9, u: 1e-6, 'µ': 1e-6, m: 1e-3, k: 1e3, K: 1e3, M: 1e6 };
+  function parseValue(s) {
+    if (typeof s === 'number') return s;
+    const m = String(s).trim().match(/^([0-9.]+)\s*([pnuµmkKM]?)/);
+    if (!m) return NaN;
+    return parseFloat(m[1]) * (m[2] ? MULT[m[2]] : 1);
+  }
+  function fmtValue(v, unit) {
+    const steps = [[1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
+    for (const [f, p] of steps) {
+      if (Math.abs(v) >= f * 0.999) {
+        const n = v / f;
+        const s = n >= 100 ? n.toFixed(0) : n >= 10 ? (+n.toFixed(1)).toString() : (+n.toFixed(2)).toString();
+        return s + p + (unit || '');
+      }
+    }
+    return v.toExponential(1) + (unit || '');
+  }
+
+  // ---------- parts ----------
+  // kind: res | film | cer | elec | dip8 | to92 | diode | led | pot | jack | header | tp
+  // x/y: centre on the board (SVG units, board is 1200 × 700), rot: degrees
+  // step: beginner lesson step that places this part (1-based)
+  // pol: has an orientation that matters
+  const PARTS = [
+    // step 1 – power
+    { ref: 'J3', kind: 'header', label: 'POWER ±12V', x: 150, y: 560, rot: 0, step: 1, pol: true },
+    { ref: 'C5', kind: 'elec', value: '10u', choices: ['10u', '47u'], x: 268, y: 520, rot: 0, step: 1, pol: true, role: 'decouple+' },
+    { ref: 'C6', kind: 'elec', value: '10u', choices: ['10u', '47u'], x: 268, y: 608, rot: 0, step: 1, pol: true, role: 'decouple-' },
+    { ref: 'R6', kind: 'res', value: '4.7k', choices: ['1k', '4.7k', '10k'], x: 160, y: 452, rot: 0, step: 1 },
+    { ref: 'D4', kind: 'led', value: 'RED', x: 244, y: 452, rot: 0, step: 1, pol: true },
+    // step 2 – trigger input
+    { ref: 'J1', kind: 'jack', label: 'TRIG', x: 104, y: 300, rot: 0, step: 2 },
+    { ref: 'C1', kind: 'cer', value: '100n', choices: ['10n', '47n', '100n', '220n', '1u'], x: 212, y: 300, rot: 0, step: 2 },
+    { ref: 'R1', kind: 'res', value: '10k', choices: ['1k', '4.7k', '10k', '47k', '100k'], x: 212, y: 372, rot: 90, step: 2 },
+    // step 3 – resonator core
+    { ref: 'U1', kind: 'dip8', value: 'TL072', x: 560, y: 300, rot: 0, step: 3, pol: true },
+    { ref: 'R5', kind: 'res', value: '100k', choices: ['47k', '100k', '220k'], x: 340, y: 300, rot: 0, step: 3 },
+    { ref: 'C2', kind: 'film', value: '33n', choices: ['10n', '22n', '33n', '47n', '68n', '100n'], x: 452, y: 214, rot: 0, step: 3 },
+    { ref: 'C3', kind: 'film', value: '33n', choices: ['10n', '22n', '33n', '47n', '68n', '100n'], x: 452, y: 388, rot: 0, step: 3 },
+    { ref: 'R3', kind: 'res', value: '47k', choices: ['22k', '47k', '100k'], x: 452, y: 300, rot: 90, step: 3 },
+    // step 4 – decay
+    { ref: 'R2', kind: 'res', value: '470k', choices: ['10k', '100k', '220k', '470k', '1M', '2.2M'], x: 680, y: 214, rot: 0, step: 4 },
+    // step 5 – punch (pitch envelope)
+    { ref: 'D1', kind: 'diode', value: '1N4148', x: 340, y: 150, rot: 0, step: 5, pol: true },
+    { ref: 'C4', kind: 'elec', value: '1u', choices: ['1u', '2.2u', '4.7u'], x: 452, y: 112, rot: 0, step: 5, pol: true },
+    { ref: 'R4', kind: 'res', value: '22k', choices: ['4.7k', '10k', '22k', '47k', '100k'], x: 560, y: 150, rot: 0, step: 5 },
+    // step 6 – drive
+    { ref: 'R7', kind: 'res', value: '10k', choices: ['4.7k', '10k', '22k'], x: 764, y: 300, rot: 0, step: 6 },
+    { ref: 'Q1', kind: 'to92', value: 'BC547', x: 860, y: 300, rot: 0, step: 6, pol: true },
+    { ref: 'D2', kind: 'diode', value: '1N4148', x: 940, y: 220, rot: 90, step: 6, pol: true },
+    { ref: 'D3', kind: 'diode', value: '1N4148', x: 990, y: 220, rot: 270, step: 6, pol: true },
+    // step 7 – panel: pots and output
+    { ref: 'RV1', kind: 'pot', label: 'TUNE', value: '100k', x: 470, y: 560, rot: 0, step: 7 },
+    { ref: 'RV2', kind: 'pot', label: 'DECAY', value: '1M', x: 610, y: 560, rot: 0, step: 7 },
+    { ref: 'RV3', kind: 'pot', label: 'PUNCH', value: '100k', x: 750, y: 560, rot: 0, step: 7 },
+    { ref: 'RV4', kind: 'pot', label: 'DRIVE', value: '100k', x: 890, y: 560, rot: 0, step: 7 },
+    { ref: 'J2', kind: 'jack', label: 'OUT', x: 1090, y: 300, rot: 0, step: 7 },
+  ];
+  const BY_REF = Object.fromEntries(PARTS.map(p => [p.ref, p]));
+
+  // Test points (always on the board, gold rings): probe positions.
+  const TESTPOINTS = [
+    { ref: 'TP1', x: 268, y: 250, node: 'trig', label: 'TP1' },
+    { ref: 'TP2', x: 680, y: 380, node: 'res', label: 'TP2' },
+    { ref: 'TP3', x: 1010, y: 380, node: 'out', label: 'TP3' },
+  ];
+
+  // Nets for drawing traces (pad names per kind are defined in the art module).
+  // 'GND' and the supply rails are drawn as planes / thick traces.
+  const NETS = [
+    { name: 'TRIG_IN', pads: ['J1.T', 'C1.1'] },
+    { name: 'TRG', pads: ['C1.2', 'TP1', 'R1.1', 'R5.1', 'D1.A'] },
+    { name: 'A', pads: ['R5.2', 'R3.1', 'C2.1', 'C3.1'] },
+    { name: 'INV', pads: ['C3.2', 'U1.2', 'R2.1'] },
+    { name: 'OUT1', pads: ['U1.1', 'C2.2', 'RV2.3', 'TP2', 'R7.1'] },
+    { name: 'R2B', pads: ['R2.2', 'RV2.2'] },
+    { name: 'TUNE', pads: ['R3.2', 'RV1.2'] },
+    { name: 'PE', pads: ['D1.K', 'C4.1', 'R4.1', 'RV3.3'] },
+    { name: 'PEW', pads: ['RV3.2', 'U1.3'] },
+    { name: 'B', pads: ['R7.2', 'Q1.B'] },
+    { name: 'DRV', pads: ['Q1.C', 'D2.A', 'D3.K', 'TP3', 'RV4.3'] },
+    { name: 'OUTJ', pads: ['RV4.2', 'J2.T'] },
+    { name: 'LED', pads: ['R6.2', 'D4.A'] },
+    { name: '+12V', pads: ['J3.P', 'C5.1', 'R6.1', 'U1.8'], power: true },
+    { name: '-12V', pads: ['J3.N', 'C6.2', 'U1.4'], power: true },
+  ];
+
+  const STEPS = 7;
+
+  // ---------- board state ----------
+  function emptyBoard() {
+    const parts = {};
+    for (const p of PARTS) parts[p.ref] = { placed: false, value: p.value, flipped: false };
+    return { parts, pots: { RV1: 0.5, RV2: 0.5, RV3: 0.5, RV4: 0.2 } };
+  }
+  function fullBoard() {
+    const b = emptyBoard();
+    for (const r in b.parts) b.parts[r].placed = true;
+    return b;
+  }
+  function boardUpToStep(n) {
+    const b = emptyBoard();
+    for (const p of PARTS) if (p.step <= n) b.parts[p.ref].placed = true;
+    return b;
+  }
+  function cloneBoard(b) { return JSON.parse(JSON.stringify(b)); }
+
+  // ---------- analysis ----------
+  function analyze(board) {
+    const st = board.parts;
+    const placed = r => !!(st[r] && st[r].placed);
+    const ok = r => placed(r) && !(BY_REF[r].pol && st[r].flipped);
+    const val = r => parseValue(st[r].value);
+    const pot = r => Math.min(1, Math.max(0, board.pots[r] == null ? 0.5 : board.pots[r]));
+    const issues = [];
+    const d = {};
+
+    // power
+    d.power = ok('J3');
+    if (placed('J3') && !ok('J3')) issues.push('j3-flipped');
+    d.hum = d.power && (!ok('C5') || !ok('C6'));
+    if (d.power && (placed('C5') && !ok('C5') || placed('C6') && !ok('C6'))) issues.push('elec-flipped');
+    d.led = d.power && ok('R6') && ok('D4');
+    // LED brightness from the series resistor: I = (12 - 2) / R
+    d.ledLevel = d.led ? Math.min(1, (10 / val('R6')) / 0.004) : 0;
+
+    // trigger pulse: differentiator C1 → R1 to ground. Passive, needs no power.
+    d.pulse = ok('J1') && ok('C1');
+    const r1 = placed('R1') ? val('R1') : 5e6; // without R1 the cap barely discharges
+    d.pulseTau = d.pulse ? Math.min(0.06, r1 * val('C1')) : 0;
+    if (d.pulse && !placed('R1')) issues.push('no-r1');
+
+    // resonator (bridged-T around U1)
+    d.chip = ok('U1') && d.power;
+    if (placed('U1') && !ok('U1')) issues.push('u1-flipped');
+    d.res = d.pulse && d.chip && ok('R5') && ok('C2') && ok('C3') && ok('R3');
+    const ra = (placed('R3') ? val('R3') : 47e3) + (placed('RV1') ? pot('RV1') * 100e3 : 50e3);
+    const rb = placed('R5') ? val('R5') : 100e3;
+    const c2 = placed('C2') ? val('C2') : 33e-9;
+    const c3 = placed('C3') ? val('C3') : 33e-9;
+    d.f0 = 1 / (2 * Math.PI * Math.sqrt(ra * rb * c2 * c3));
+    // decay: feedback resistor R2 (+ DECAY pot). Without it only leakage damps the ring.
+    const rd = placed('R2') ? val('R2') + (placed('RV2') ? pot('RV2') * 1e6 : 0.5e6) : 0;
+    d.tau = rd > 0 ? Math.min(3, rd * (c2 + c3) * 3) : 0.012;
+    if (d.res && !placed('R2')) issues.push('no-r2');
+
+    // punch: pitch envelope through D1, C4 discharges via R4
+    d.punchOn = d.res && ok('D1') && ok('C4') && ok('R4');
+    if (placed('D1') && !ok('D1')) issues.push('d1-flipped');
+    d.punch = d.punchOn ? 0.4 + (placed('RV3') ? pot('RV3') : 0.5) * 3.2 : 0;
+    d.punchTau = d.punchOn ? Math.min(0.2, val('R4') * val('C4')) : 0;
+
+    // drive stage: Q1 with clipping diodes D2/D3
+    d.drvStage = d.res && ok('R7') && ok('Q1');
+    if (placed('Q1') && !ok('Q1')) issues.push('q1-flipped');
+    d.clipSoft = d.drvStage && ok('D2') && ok('D3');
+    d.drive = d.drvStage ? 1 + (placed('RV4') ? pot("RV4") : 0.2) * 9 * (10e3 / val('R7')) : 1;
+    if (d.drvStage && !(ok('D2') && ok('D3'))) issues.push('no-clip-diodes');
+
+    d.outJack = ok('J2');
+
+    // furthest working node (where the beginner probe clips on)
+    d.reach = d.drvStage ? (d.outJack ? 'jack' : 'out') : d.res ? 'res' : d.pulse ? 'trig' : 'none';
+    d.issues = issues;
+    return d;
+  }
+
+  // which steps are complete for a board
+  function stepDone(board, step) {
+    return PARTS.filter(p => p.step === step).every(p => board.parts[p.ref].placed);
+  }
+
+  const api = { PARTS, BY_REF, TESTPOINTS, NETS, STEPS, parseValue, fmtValue, emptyBoard, fullBoard, boardUpToStep, cloneBoard, analyze, stepDone };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.D1Y = Object.assign(root.D1Y || {}, { circuit: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – sound engine. Turns analysed circuit parameters into one drum hit.
+// Pure JS (no Web Audio needed): renders into a Float32Array, so it runs in
+// Node tests as well. The browser just copies the result into an AudioBuffer.
+
+(function (root) {
+  'use strict';
+
+  // tiny deterministic noise so renders are repeatable (tests, A/B questions)
+  function rng(seed) {
+    let s = seed >>> 0 || 1;
+    return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) * 2 - 1;
+  }
+
+  // node: 'trig' (TP1), 'res' (TP2), 'out' (TP3), 'jack' (J2) or 'auto' (furthest working point)
+  function renderHit(d, node, opts) {
+    opts = opts || {};
+    const sr = opts.sampleRate || 48000;
+    if (!node || node === 'auto') node = d.reach === 'none' ? 'trig' : d.reach;
+    if (node === 'jack' && !d.outJack) node = 'silent';
+    const len = Math.round(sr * (opts.seconds || Math.min(2.2, Math.max(0.35, (d.tau || 0) * 5 + 0.15))));
+    const out = new Float32Array(len);
+    const noise = rng(opts.seed || 7);
+
+    if (node === 'silent' || !d.pulse) return withHum(out, d, sr, noise, node);
+
+    // 1) trigger pulse after the C1/R1 differentiator
+    const pulse = new Float32Array(len);
+    const pk = Math.max(1, Math.round(sr * 0.0004)); // 0.4 ms rise of the gate edge
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      const rise = Math.min(1, i / pk);
+      pulse[i] = rise * Math.exp(-t / Math.max(1e-5, d.pulseTau));
+    }
+    if (node === 'trig') {
+      for (let i = 0; i < len; i++) out[i] = pulse[i] * 0.85;
+      return withHum(out, d, sr, noise, node);
+    }
+    if (!d.res) return withHum(out, d, sr, noise, node); // probe beyond a dead stage: silence
+
+    // 2) resonator: state-variable band-pass with a pitch envelope (punch)
+    const res = new Float32Array(len);
+    let ic1 = 0, ic2 = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      const f = Math.min(sr * 0.45, d.f0 * (1 + (d.punch || 0) * Math.exp(-t / Math.max(1e-4, d.punchTau || 1e-4))));
+      const q = Math.max(0.5, Math.PI * f * d.tau);
+      const g = Math.tan(Math.PI * f / sr);
+      const k = 1 / q;
+      const a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+      const v0 = pulse[i];
+      const v3 = v0 - ic2;
+      const v1 = a1 * ic1 + a2 * v3;
+      const v2 = ic2 + a2 * ic1 + a3 * v3;
+      ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+      res[i] = v1 * k; // normalised band-pass
+    }
+    normalise(res, 0.9);
+    if (node === 'res') { out.set(res); return finish(out, d, sr, noise, node); }
+    if (!d.drvStage) return withHum(out, d, sr, noise, node);
+
+    // 3) drive: transistor gain, soft clipping by D2/D3 (or harsh one-sided clipping without them)
+    const g = d.drive || 1;
+    for (let i = 0; i < len; i++) {
+      const x = res[i] * g;
+      out[i] = d.clipSoft ? Math.tanh(x) / Math.tanh(Math.max(1, g)) : Math.max(-0.25, Math.min(0.95, x * 0.6));
+    }
+    normalise(out, 0.9);
+    return finish(out, d, sr, noise, node);
+  }
+
+  function finish(out, d, sr, noise, node) {
+    // short fade at the end so nothing clicks
+    const f = Math.min(out.length, Math.round(sr * 0.03));
+    for (let i = 0; i < f; i++) out[out.length - 1 - i] *= i / f;
+    return withHum(out, d, sr, noise, node);
+  }
+
+  function withHum(out, d, sr, noise, node) {
+    // missing / reversed decoupling caps: the supply rails carry hum and hiss into every active stage
+    if (d.hum && node !== 'trig' && node !== 'silent' && d.chip) {
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        out[i] += 0.06 * Math.sin(2 * Math.PI * 50 * t) + 0.03 * Math.sin(2 * Math.PI * 150 * t) + 0.02 * noise();
+      }
+    }
+    return out;
+  }
+
+  function normalise(a, peak) {
+    let m = 0;
+    for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i]));
+    if (m > 1e-9) for (let i = 0; i < a.length; i++) a[i] *= peak / m;
+  }
+
+  // ---------- measurements (tests, test mode feedback) ----------
+  function peak(a) { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m; }
+  function rms(a, from, to) {
+    from = from || 0; to = to || a.length;
+    let s = 0; for (let i = from; i < to; i++) s += a[i] * a[i];
+    return Math.sqrt(s / Math.max(1, to - from));
+  }
+  // dominant frequency in a window via zero crossings
+  function zcFreq(a, sr, from, to) {
+    let n = 0, first = -1, last = -1;
+    for (let i = from + 1; i < to; i++) {
+      if (a[i - 1] <= 0 && a[i] > 0) { n++; if (first < 0) first = i; last = i; }
+    }
+    return n > 1 ? (n - 1) * sr / (last - first) : 0;
+  }
+  // time until the envelope falls below -40 dB of its peak
+  function decayTime(a, sr) {
+    const p = peak(a); if (!p) return 0;
+    const thr = p * 0.01, win = Math.round(sr * 0.005);
+    let lastLoud = 0;
+    for (let i = 0; i < a.length; i += win) if (rms(a, i, Math.min(a.length, i + win)) * 1.414 > thr) lastLoud = i;
+    return lastLoud / sr;
+  }
+
+  const api = { renderHit, peak, rms, zcFreq, decayTime };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.D1Y = Object.assign(root.D1Y || {}, { synth: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – photo-style drawing of the PCB and its parts (SVG strings).
+// Light comes from a lamp at the top left; every part gets a little random
+// tilt / tint (seeded by its reference) so no two look exactly the same.
+
+(function (root) {
+  'use strict';
+  const C = (root.D1Y && root.D1Y.circuit) || (typeof require !== 'undefined' ? require('./circuit.js') : null);
+
+  const W = 1200, H = 700;
+  const BOARD = { x: 40, y: 40, w: 1120, h: 620, r: 26 };
+  const S = 1.18; // part scale on the board
+
+  // ---------- seeded random ----------
+  function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rnd(seed) { let s = hash(seed) || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+
+  // ---------- pads per kind (local coordinates, before rotation) ----------
+  const PADS = {
+    res: { 1: [-36, 0], 2: [36, 0] },
+    film: { 1: [-17, 0], 2: [17, 0] },
+    cer: { 1: [-10, 0], 2: [10, 0] },
+    elec: { 1: [-9, 0], 2: [9, 0] },
+    dip8: { 1: [-22.5, 23], 2: [-7.5, 23], 3: [7.5, 23], 4: [22.5, 23], 5: [22.5, -23], 6: [7.5, -23], 7: [-7.5, -23], 8: [-22.5, -23] },
+    to92: { E: [-13, 0], B: [0, 0], C: [13, 0] },
+    diode: { A: [-30, 0], K: [30, 0] },
+    led: { A: [-7, 0], K: [7, 0] },
+    pot: { 1: [-17, 34], 2: [0, 34], 3: [17, 34] },
+    jack: { T: [0, 24], S: [-14, -22], N: [14, -22] },
+    header: { N: [-32, 9], G: [0, 9], P: [32, 9], N2: [-32, -9], G2: [0, -9], P2: [32, -9], a: [-16, 9], b: [16, 9], c: [-16, -9], d: [16, -9] },
+  };
+  // footprint (silkscreen) size per kind
+  const FOOT = {
+    res: [50, 17], film: [52, 24], cer: [30, 30], elec: [48, 48], dip8: [70, 38], to92: [34, 26],
+    diode: [30, 12], led: [26, 26], pot: [62, 62], jack: [44, 52], header: [100, 48],
+  };
+
+  function rot(p, deg) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+  }
+  function padPos(ref, pad) {
+    if (ref.startsWith('TP')) { const t = C.TESTPOINTS.find(x => x.ref === ref); return [t.x, t.y]; }
+    const p = C.BY_REF[ref]; const l = PADS[p.kind][pad];
+    const r = rot([l[0] * S, l[1] * S], p.rot); return [p.x + r[0], p.y + r[1]];
+  }
+
+  // ---------- defs ----------
+  function defs() {
+    return `
+    <radialGradient id="gGold" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff1b8"/><stop offset=".35" stop-color="#e3b85a"/><stop offset=".8" stop-color="#a8792a"/><stop offset="1" stop-color="#7a5418"/></radialGradient>
+    <radialGradient id="gSolder" cx="32%" cy="28%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".18" stop-color="#e9ecef"/><stop offset=".55" stop-color="#9aa1a8"/><stop offset=".85" stop-color="#5d646b"/><stop offset="1" stop-color="#3a3f44"/></radialGradient>
+    <linearGradient id="gLead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4f6"/><stop offset=".5" stop-color="#a7adb3"/><stop offset="1" stop-color="#5b6167"/></linearGradient>
+    <linearGradient id="gResBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7e2" stop-opacity=".75"/><stop offset=".28" stop-color="#ffffff" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
+    <linearGradient id="gCyl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".3" stop-color="#fff" stop-opacity=".05"/><stop offset=".75" stop-color="#000" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+    <linearGradient id="gBox" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+    <radialGradient id="gDisc" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#f3b27a"/><stop offset=".5" stop-color="#c2652b"/><stop offset="1" stop-color="#7c3612"/></radialGradient>
+    <radialGradient id="gCanTop" cx="38%" cy="32%" r="78%"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#d9dde1"/><stop offset=".7" stop-color="#8b9299"/><stop offset="1" stop-color="#4c5258"/></radialGradient>
+    <radialGradient id="gChipSheen" cx="25%" cy="15%" r="90%"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></radialGradient>
+    <radialGradient id="gKnurl" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#f7f8f9"/><stop offset=".4" stop-color="#b6bcc2"/><stop offset=".85" stop-color="#626a72"/><stop offset="1" stop-color="#3b4046"/></radialGradient>
+    <radialGradient id="gNut" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#cfd4d9"/><stop offset=".75" stop-color="#7d858d"/><stop offset="1" stop-color="#4a5056"/></radialGradient>
+    <radialGradient id="gLedOff" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#ffb4a8"/><stop offset=".45" stop-color="#a3241a"/><stop offset="1" stop-color="#4d0b07"/></radialGradient>
+    <radialGradient id="gLedOn" cx="45%" cy="45%" r="65%"><stop offset="0" stop-color="#fff4ea"/><stop offset=".3" stop-color="#ff6a4d"/><stop offset=".75" stop-color="#d91f12"/><stop offset="1" stop-color="#7a0d06"/></radialGradient>
+    <radialGradient id="gLedGlow"><stop offset="0" stop-color="#ff4a2e" stop-opacity=".75"/><stop offset=".4" stop-color="#ff3a20" stop-opacity=".25"/><stop offset="1" stop-color="#ff3a20" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gLamp" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(250 120) scale(620 420)"><stop offset="0" stop-color="#fff6e6" stop-opacity=".22"/><stop offset=".35" stop-color="#fff2dc" stop-opacity=".09"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="gVignette" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".6" stop-color="#000" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient>
+    <filter id="fMask" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .09 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+    <filter id="fSpec" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".006 .012" numOctaves="3" seed="11" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 .97  0 0 0 0 .92  0 0 0 2.6 -1.25" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+    <filter id="fSmudge" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="fSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="fShadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="fGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6"/></filter>
+    <clipPath id="cBoard"><rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}" rx="${BOARD.r}"/></clipPath>`;
+  }
+
+  // ---------- board ----------
+  function board() {
+    const b = BOARD;
+    let s = '';
+    // shadow on the mat
+    s += `<rect x="${b.x + 10}" y="${b.y + 16}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#000" opacity=".55" filter="url(#fShadow)"/>`;
+    // FR4 edge (seen slightly from above) and the black solder mask
+    s += `<rect x="${b.x}" y="${b.y + 3}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#6b6440"/>`;
+    s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#121417"/>`;
+    s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${b.r}" fill="#fff" filter="url(#fMask)"/>`;
+    s += `<rect x="${b.x + .5}" y="${b.y + .5}" width="${b.w - 1}" height="${b.h - 1}" rx="${b.r}" fill="none" stroke="#2c3036" stroke-width="1.2"/>`;
+    // mounting holes
+    for (const [x, y] of [[b.x + 30, b.y + 30], [b.x + b.w - 30, b.y + 30], [b.x + 30, b.y + b.h - 30], [b.x + b.w - 30, b.y + b.h - 30]]) {
+      s += `<circle cx="${x}" cy="${y}" r="15" fill="url(#gGold)"/><circle cx="${x}" cy="${y}" r="8.5" fill="#07080a"/><circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/>`;
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; s += `<circle cx="${(x + Math.cos(a) * 11.5).toFixed(1)}" cy="${(y + Math.sin(a) * 11.5).toFixed(1)}" r="1.1" fill="#3a2a0c"/>`; }
+    }
+    return s;
+  }
+
+  function traces() {
+    let s = '<g clip-path="url(#cBoard)">';
+    const draw = (pts, w, power) => {
+      let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        const [x1, y1] = pts[i - 1], [x2, y2] = pts[i];
+        const dx = x2 - x1, dy = y2 - y1, ax = Math.abs(dx), ay = Math.abs(dy);
+        if (ax > ay) d += ` L${(x2 - Math.sign(dx) * ay).toFixed(1)} ${y1.toFixed(1)}`;
+        else d += ` L${x1.toFixed(1)} ${(y2 - Math.sign(dy) * ax).toFixed(1)}`;
+        d += ` L${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      }
+      return `<path d="${d}" fill="none" stroke="#1c2024" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<path d="${d}" fill="none" stroke="#2d3339" stroke-width="${w * 0.42}" stroke-linecap="round" stroke-linejoin="round" transform="translate(-.6 -.8)" opacity="${power ? .8 : .65}"/>`;
+    };
+    for (const n of C.NETS) {
+      const pts = n.pads.map(p => { const [ref, pad] = p.includes('.') ? p.split('.') : [p, null]; return padPos(ref, pad); });
+      s += draw(pts, n.power ? 9 : 5, n.power);
+    }
+    // a few stitching vias (ground plane)
+    const r = rnd('vias');
+    for (let i = 0; i < 26; i++) {
+      const x = BOARD.x + 70 + r() * (BOARD.w - 140), y = BOARD.y + 60 + r() * (BOARD.h - 120);
+      if (nearPart(x, y, 34)) continue;
+      s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="url(#gGold)" opacity=".85"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" fill="#050607"/>`;
+    }
+    return s + '</g>';
+  }
+
+  function nearPart(x, y, m) {
+    for (const p of C.PARTS) {
+      const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
+      const w = (vertical ? f[1] : f[0]) / 2 + (p.kind === 'res' || p.kind === 'diode' ? 40 : 10) + m;
+      const h = (vertical ? f[0] : f[1]) / 2 + m;
+      if (Math.abs(x - p.x) < w && Math.abs(y - p.y) < h) return true;
+    }
+    for (const t of C.TESTPOINTS) if (Math.hypot(x - t.x, y - t.y) < 30 + m) return true;
+    if (y > 600 && x > 860) return true; // maker tag
+    if (y < 110 && x > 680 && x < 1120) return true; // title
+    return false;
+  }
+
+  // dust specks, a lint fibre and two faint finger smudges — only on free board areas
+  function grime() {
+    let s = '<g clip-path="url(#cBoard)">';
+    const r = rnd('dust-d1y');
+    let placed = 0;
+    for (let i = 0; i < 400 && placed < 70; i++) {
+      const x = BOARD.x + 20 + r() * (BOARD.w - 40), y = BOARD.y + 20 + r() * (BOARD.h - 40);
+      if (nearPart(x, y, 6)) continue;
+      placed++;
+      const rr = 0.5 + r() * r() * 1.8, o = 0.18 + r() * 0.35;
+      s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr.toFixed(2)}" fill="#d8d2c4" opacity="${o.toFixed(2)}"/>`;
+    }
+    // lint fibre in a free spot
+    s += `<path d="M362 466 q10 -6 18 -2 t16 3 q5 2 9 -3" fill="none" stroke="#cfc8b8" stroke-width=".7" opacity=".35"/>`;
+    s += `<path d="M1040 470 q-6 8 -2 14 t-4 11" fill="none" stroke="#d6cfbf" stroke-width=".6" opacity=".3"/>`;
+    // grease: faint finger-print smudges (low contrast, below the parts)
+    s += `<ellipse cx="380" cy="640" rx="26" ry="16" fill="#9aa3ad" opacity=".05" filter="url(#fSmudge)"/>`;
+    s += `<g opacity=".05" transform="translate(1060 545) rotate(-24)">` +
+      [0, 1, 2, 3, 4, 5].map(i => `<ellipse cx="0" cy="0" rx="${16 - i * 2.4}" ry="${11 - i * 1.6}" fill="none" stroke="#c9d1d9" stroke-width=".9"/>`).join('') + '</g>';
+    return s + '</g>';
+  }
+
+  function silkText(x, y, t, size, anchor, extra) {
+    return `<text x="${x}" y="${y}" font-family="'IBM Plex Mono', ui-monospace, monospace" font-weight="600" font-size="${size}" fill="#ece6d6" fill-opacity=".9" text-anchor="${anchor || 'middle'}" letter-spacing=".5" ${extra || ''}>${t}</text>`;
+  }
+
+  function silkscreen() {
+    let s = '';
+    s += silkText(BOARD.x + 650, BOARD.y + 50, 'D1Y · KICK', 26, 'start', 'letter-spacing="4"');
+    s += silkText(BOARD.x + 650, BOARD.y + 74, 'BRIDGED-T DRUM VOICE · REV 1', 13, 'start', 'letter-spacing="2" fill-opacity=".7"');
+    s += silkText(BOARD.x + BOARD.w - 60, BOARD.y + BOARD.h - 24, 'SWTDR34MZ', 16, 'end', 'letter-spacing="3" fill-opacity=".8"');
+    s += silkText(BOARD.x + BOARD.w - 60, BOARD.y + BOARD.h - 46, 'SWTD AUDIO · DIY', 11, 'end', 'letter-spacing="2" fill-opacity=".55"');
+    // signal-flow arrows
+    s += `<path d="M150 255 h40 m-6 -5 l6 5 -6 5" fill="none" stroke="#ece6d6" stroke-opacity=".35" stroke-width="1.6"/>`;
+    // power warning near the header
+    return s;
+  }
+
+  function testpoints(active) {
+    let s = '';
+    for (const t of C.TESTPOINTS) {
+      const on = active === t.node;
+      s += `<g class="tp" data-tp="${t.node}" style="cursor:pointer">` +
+        `<circle cx="${t.x}" cy="${t.y}" r="22" fill="transparent"/>` +
+        `<circle cx="${t.x}" cy="${t.y}" r="10" fill="url(#gGold)"/><circle cx="${t.x}" cy="${t.y}" r="4" fill="#0a0b0c"/>` +
+        `<circle cx="${t.x}" cy="${t.y}" r="13.5" fill="none" stroke="#ece6d6" stroke-opacity=".75" stroke-width="1.4"/>` +
+        silkText(t.x, t.y - 20, t.label, 13) +
+        (on ? `<circle cx="${t.x}" cy="${t.y}" r="18" fill="none" stroke="var(--amber)" stroke-width="2.5" class="pulse"/>` : '') +
+        '</g>';
+    }
+    return s;
+  }
+
+  // ---------- footprint (empty) ----------
+  function footprint(p, state, opts) {
+    const f = FOOT[p.kind];
+    const padsL = PADS[p.kind];
+    let s = `<g transform="translate(${p.x} ${p.y}) rotate(${p.rot}) scale(${S})">`;
+    const silk = 'fill="none" stroke="#ece6d6" stroke-opacity=".8" stroke-width="1.5"';
+    if (p.kind === 'res' || p.kind === 'diode') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" rx="2" ${silk}/>`;
+      s += `<line x1="${-f[0] / 2}" y1="0" x2="-30" y2="0" ${silk}/><line x1="${f[0] / 2}" y1="0" x2="30" y2="0" ${silk}/>`;
+      if (p.kind === 'diode') s += `<line x1="${f[0] / 2 - 5}" y1="${-f[1] / 2}" x2="${f[0] / 2 - 5}" y2="${f[1] / 2}" ${silk} stroke-width="3"/>`;
+    } else if (p.kind === 'cer' || p.kind === 'led' || p.kind === 'elec') {
+      s += `<circle r="${f[0] / 2}" ${silk}/>`;
+      if (p.kind === 'elec') s += `<path d="M${f[0] / 2} 0 A${f[0] / 2} ${f[0] / 2} 0 0 1 ${-f[0] / 2 * 0} ${f[0] / 2}" fill="none"/><path d="M0 ${-f[0] / 2} A${f[0] / 2} ${f[0] / 2} 0 0 1 0 ${f[0] / 2} Z" fill="#ece6d6" fill-opacity=".22"/>` + silkText(-15, -10, '+', 13);
+      if (p.kind === 'led') s += `<line x1="${f[0] / 2 - 4}" y1="-9" x2="${f[0] / 2 - 4}" y2="9" ${silk}/>`;
+    } else if (p.kind === 'dip8') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" ${silk}/><path d="M${-f[0] / 2} -7 a7 7 0 0 1 0 14" ${silk}/>`;
+      s += `<circle cx="-22.5" cy="36" r="2.5" fill="#ece6d6" fill-opacity=".8"/>`;
+    } else if (p.kind === 'to92') {
+      s += `<path d="M-17 4 A17 17 0 1 1 17 4 Z" ${silk}/>`;
+    } else if (p.kind === 'pot') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1] - 8}" rx="3" ${silk}/><circle r="16" ${silk} stroke-dasharray="3 3"/>`;
+    } else if (p.kind === 'jack') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" rx="2" ${silk}/><circle r="13" ${silk}/>`;
+    } else if (p.kind === 'header') {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" ${silk}/><rect x="-10" y="${f[1] / 2 - 2}" width="20" height="6" fill="#ece6d6" fill-opacity=".8"/>`;
+      s += `<rect x="${-f[0] / 2 + 2}" y="${-f[1] / 2 + 2}" width="12" height="${f[1] - 4}" fill="#c8402c" fill-opacity=".55"/>`;
+    } else {
+      s += `<rect x="${-f[0] / 2}" y="${-f[1] / 2}" width="${f[0]}" height="${f[1]}" ${silk}/>`;
+    }
+    // pads
+    for (const k in padsL) {
+      const [x, y] = padsL[k];
+      const sq = (p.kind === 'dip8' && k === '1') || (p.kind === 'elec' && k === '1') || (p.kind === 'header' && k === 'N');
+      const r = p.kind === 'header' || p.kind === 'dip8' || p.kind === 'to92' ? 5.4 : 6.2;
+      s += sq ? `<rect x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 2}" fill="url(#gGold)"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#gGold)"/>`;
+      s += `<circle cx="${x}" cy="${y}" r="${r * 0.42}" fill="#060708"/>`;
+    }
+    s += '</g>';
+    // labels (not rotated, always readable)
+    const lab = refLabelPos(p);
+    s += silkText(lab[0], lab[1], p.ref, 15);
+    if (p.kind === 'pot') s += silkText(p.x, p.y - 50, p.label, 18, 'middle', 'letter-spacing="2"');
+    if (p.kind === 'jack') s += silkText(p.x, p.y - 42, p.label, 15, 'middle', 'letter-spacing="2"');
+    return s;
+  }
+
+  function refLabelPos(p) {
+    const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
+    if (p.kind === 'pot') return [p.x - 50, p.y + 62];
+    if (p.kind === 'jack') return [p.x, p.y + 52];
+    if (p.kind === 'header') return [p.x, p.y - 36];
+    if (p.kind === 'dip8') return [p.x, p.y - 42];
+    if (vertical) return [p.x + (p.kind === 'diode' ? 0 : 26), p.kind === 'diode' ? p.y - 50 : p.y + 5];
+    return [p.x, p.y - (f[1] / 2) - 8];
+  }
+
+  // ---------- placed parts ----------
+  const BAND = ['#151515', '#6b3a1e', '#c4261d', '#e8701e', '#f2c81d', '#2f8f3a', '#2457b8', '#7d3fa6', '#8a8a8a', '#f2f2f2'];
+  function bands(value) {
+    let v = C.parseValue(value);
+    let exp = 0;
+    while (v >= 100) { v /= 10; exp++; }
+    while (v < 10 && exp > -2) { v *= 10; exp--; }
+    const d = Math.round(v);
+    return [BAND[Math.floor(d / 10)], BAND[d % 10], exp >= 0 ? BAND[exp] : '#c9a24a', '#c9a24a'];
+  }
+
+  function solder(x, y, r) {
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#gSolder)"/><circle cx="${x - r * .32}" cy="${y - r * .36}" r="${r * .26}" fill="#fff" opacity=".85"/>`;
+  }
+
+  function part(p, st, extra, opts) {
+    extra = extra || {};
+    const r = rnd(p.ref + (st.value || ''));
+    const jitter = (r() - 0.5) * (p.kind === 'pot' || p.kind === 'jack' || p.kind === 'header' ? 0.6 : 3.2);
+    const flip = st.flipped ? 180 : 0;
+    const padsL = PADS[p.kind];
+    let s = `<g class="pb"><g transform="translate(${p.x} ${p.y}) rotate(${p.rot}) scale(${opts && opts.icon ? 1 : S})">`;
+    // solder joints on all pads
+    for (const k in padsL) { const [x, y] = padsL[k]; s += solder(x, y, p.kind === 'header' || p.kind === 'dip8' ? 5.2 : 6); }
+    s += `<g transform="rotate(${(jitter + flip).toFixed(2)})">`;
+    s += drawBody(p, st, r, extra);
+    s += '</g></g></g>';
+    return s;
+  }
+
+  function shadow(w, h, rx, dx, dy) {
+    return `<rect x="${-w / 2 + (dx || 4)}" y="${-h / 2 + (dy || 5)}" width="${w}" height="${h}" rx="${rx || 3}" fill="#000" opacity=".55" filter="url(#fSoft)"/>`;
+  }
+
+  function drawBody(p, st, r, extra) {
+    let s = '';
+    const tint = (base, amt) => base; // hook for future variation
+    switch (p.kind) {
+      case 'res': {
+        const b = bands(st.value);
+        const hue = 36 + r() * 6, light = 70 + r() * 6;
+        s += `<path d="M-36 0 H-21 M21 0 H36" stroke="url(#gLead)" stroke-width="3.2" stroke-linecap="round"/>`;
+        s += shadow(44, 15, 7);
+        s += `<path d="M-22 -6 q0 -2.5 3 -2.5 h5 q2 1.6 4 1.6 h20 q2 0 4 -1.6 h5 q3 0 3 2.5 v12 q0 2.5 -3 2.5 h-5 q-2 -1.6 -4 -1.6 h-20 q-2 0 -4 1.6 h-5 q-3 0 -3 -2.5 z" fill="hsl(${hue} 42% ${light}%)"/>`;
+        const xs = [-15, -8, -1, 13];
+        b.forEach((c, i) => { s += `<rect x="${xs[i] - 1.9}" y="${i === 0 || i === 3 ? -8.5 : -7}" width="3.8" height="${i === 0 || i === 3 ? 17 : 14}" fill="${c}"/>`; });
+        s += `<path d="M-22 -6 q0 -2.5 3 -2.5 h5 q2 1.6 4 1.6 h20 q2 0 4 -1.6 h5 q3 0 3 2.5 v12 q0 2.5 -3 2.5 h-5 q-2 -1.6 -4 -1.6 h-20 q-2 0 -4 1.6 h-5 q-3 0 -3 -2.5 z" fill="url(#gResBody)"/>`;
+        s += `<path d="M-18 -6 h36" stroke="#fff" stroke-opacity=".5" stroke-width="1.1" stroke-linecap="round"/>`;
+        break;
+      }
+      case 'film': {
+        const col = ['#c8322a', '#b92b25', '#cf3a2c'][Math.floor(r() * 3)];
+        s += shadow(48, 22, 2, 5, 6);
+        s += `<rect x="-24" y="-11" width="48" height="22" rx="2.5" fill="${col}"/>`;
+        s += `<rect x="-24" y="-11" width="48" height="22" rx="2.5" fill="url(#gBox)"/>`;
+        s += `<rect x="-22.5" y="-9.6" width="45" height="2" rx="1" fill="#fff" opacity=".28"/>`;
+        s += `<text x="0" y="4.2" font-family="Arial, sans-serif" font-weight="700" font-size="9.5" fill="#f3e9dc" text-anchor="middle" opacity=".92">${st.value} 63V</text>`;
+        break;
+      }
+      case 'cer': {
+        s += `<circle cx="3.5" cy="4.5" r="14" fill="#000" opacity=".5" filter="url(#fSoft)"/>`;
+        s += `<ellipse cx="0" cy="0" rx="14" ry="13" fill="url(#gDisc)"/>`;
+        s += `<ellipse cx="-4" cy="-5" rx="6" ry="3.2" fill="#fff" opacity=".28" transform="rotate(-25)"/>`;
+        s += `<text x="0" y="3.5" font-family="Arial, sans-serif" font-weight="700" font-size="9" fill="#3b1606" text-anchor="middle" opacity=".85">${capCode(st.value)}</text>`;
+        break;
+      }
+      case 'elec': {
+        const rr = st.value === '47u' ? 21 : st.value === '1u' ? 15 : 18;
+        const sleeve = r() > .5 ? '#1d2a4a' : '#202d50';
+        s += `<circle cx="5" cy="6" r="${rr}" fill="#000" opacity=".55" filter="url(#fSoft)"/>`;
+        s += `<circle r="${rr}" fill="${sleeve}"/>`;
+        // minus stripe on the sleeve (pad 2 side)
+        s += `<path d="M${rr * .5} ${-rr * .866} A${rr} ${rr} 0 0 1 ${rr * .5} ${rr * .866} L${rr * .38} ${rr * .66} A${rr * .76} ${rr * .76} 0 0 0 ${rr * .38} ${-rr * .66} Z" fill="#b9c2d4" opacity=".75"/>`;
+        s += `<circle r="${rr * .64}" fill="url(#gCanTop)"/><circle r="${rr * .64}" fill="none" stroke="#11182b" stroke-width="1.4"/>`;
+        // vent cross
+        s += `<path d="M${-rr * .38} 0 H${rr * .38} M0 ${-rr * .38} V${rr * .38}" stroke="#4d545b" stroke-width="1.6"/>`;
+        s += `<text x="${rr * .66}" y="4" font-family="Arial" font-weight="900" font-size="10" fill="#1a2238" text-anchor="middle">−</text>`;
+        break;
+      }
+      case 'dip8': {
+        // legs
+        for (let i = 0; i < 4; i++) {
+          const x = -22.5 + i * 15;
+          s += `<rect x="${x - 3}" y="16" width="6" height="9" rx="1" fill="url(#gLead)"/><rect x="${x - 3}" y="-25" width="6" height="9" rx="1" fill="url(#gLead)"/>`;
+        }
+        s += shadow(66, 34, 3, 5, 6);
+        s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="#17181a"/>`;
+        s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="url(#gChipSheen)"/>`;
+        s += `<path d="M-33 -6 a6 6 0 0 1 0 12" fill="#0a0a0b"/>`;
+        s += `<circle cx="-24" cy="9" r="2.4" fill="#0b0b0c"/>`;
+        s += `<text x="4" y="-1" font-family="Arial, sans-serif" font-weight="700" font-size="10.5" fill="#c9c9c4" text-anchor="middle" opacity=".85">TL072CP</text>`;
+        s += `<text x="4" y="11" font-family="Arial, sans-serif" font-size="7.5" fill="#b9b9b4" text-anchor="middle" opacity=".6">D1Y 2648</text>`;
+        if (extra.hot) s += `<rect x="-33" y="-17" width="66" height="34" rx="2.5" fill="#ff4a1a" opacity=".22" filter="url(#fSoft)"/>`;
+        break;
+      }
+      case 'to92': {
+        s += `<path d="M-14 6 A15 15 0 1 1 14 6 Z" transform="translate(4 5)" fill="#000" opacity=".5" filter="url(#fSoft)"/>`;
+        s += `<path d="M-14.5 5 A15.5 15.5 0 1 1 14.5 5 Z" fill="#18191b"/>`;
+        s += `<path d="M-14.5 5 A15.5 15.5 0 1 1 14.5 5 Z" fill="url(#gChipSheen)"/>`;
+        s += `<text x="0" y="-3" font-family="Arial, sans-serif" font-weight="700" font-size="7.5" fill="#cfcfca" text-anchor="middle" opacity=".8">BC547</text>`;
+        break;
+      }
+      case 'diode': {
+        s += `<path d="M-30 0 H-11 M11 0 H30" stroke="url(#gLead)" stroke-width="2.6" stroke-linecap="round"/>`;
+        s += shadow(22, 9, 4.5, 3, 4);
+        s += `<rect x="-11" y="-4.6" width="22" height="9.2" rx="4.4" fill="#d9772a" opacity=".92"/>`;
+        s += `<rect x="-6" y="-1.2" width="12" height="2.4" fill="#5b5f63" opacity=".8"/>`;
+        s += `<rect x="5.5" y="-4.6" width="3.4" height="9.2" fill="#121212"/>`;
+        s += `<rect x="-10" y="-3.6" width="20" height="2" rx="1" fill="#fff" opacity=".55"/>`;
+        break;
+      }
+      case 'led': {
+        if (extra.ledLevel > 0) s += `<circle r="${26 + extra.ledLevel * 18}" fill="url(#gLedGlow)" opacity="${0.4 + extra.ledLevel * .6}"/>`;
+        s += `<circle cx="3" cy="4" r="11" fill="#000" opacity=".5" filter="url(#fSoft)"/>`;
+        s += `<path d="M-11 0 A11 11 0 1 1 8 7.5 L8 -7.5 A11 11 0 0 1 -11 0" fill="#8d1b12"/>`;
+        s += `<circle r="9" fill="url(#${extra.ledLevel > 0 ? 'gLedOn' : 'gLedOff'})"/>`;
+        s += `<ellipse cx="-3" cy="-3.5" rx="3.5" ry="2.2" fill="#fff" opacity=".7" transform="rotate(-30)"/>`;
+        break;
+      }
+      case 'pot': {
+        const tint = 18 + Math.floor(r() * 6);
+        s += shadow(58, 52, 4, 6, 8);
+        s += `<rect x="-29" y="-27" width="58" height="52" rx="3" fill="rgb(${tint},${tint + 2},${tint + 5})"/>`;
+        s += `<rect x="-29" y="-27" width="58" height="52" rx="3" fill="url(#gBox)" opacity=".6"/>`;
+        // mounting tabs
+        s += `<rect x="-33" y="-6" width="5" height="12" fill="url(#gLead)"/><rect x="28" y="-6" width="5" height="12" fill="url(#gLead)"/>`;
+        // bushing + knurled shaft, slot shows the position
+        s += `<circle r="18" fill="url(#gNut)"/><circle r="18" fill="none" stroke="#2f3439" stroke-width="1"/>`;
+        s += `<circle r="12.5" fill="url(#gKnurl)"/>`;
+        for (let i = 0; i < 18; i++) { const a = i * 20; s += `<line x1="0" y1="-12.5" x2="0" y2="-9.8" stroke="#3c4248" stroke-width="1" transform="rotate(${a})"/>`; }
+        const ang = -135 + (extra.pos == null ? 0.5 : extra.pos) * 270;
+        s += `<g transform="rotate(${ang.toFixed(1)})"><rect x="-1.6" y="-11" width="3.2" height="22" rx="1" fill="#2a2f34"/><rect x="-1.6" y="-11" width="3.2" height="5" rx="1" fill="#d34d2a"/></g>`;
+        s += `<text x="0" y="21.5" font-family="Arial" font-size="6.5" font-weight="700" fill="#b8bec4" text-anchor="middle" opacity=".7">${p.ref === 'RV2' ? 'B1M' : 'B100K'}</text>`;
+        break;
+      }
+      case 'jack': {
+        s += shadow(40, 46, 3, 5, 7);
+        s += `<rect x="-20" y="-23" width="40" height="46" rx="2.5" fill="#141517"/>`;
+        s += `<rect x="-20" y="-23" width="40" height="46" rx="2.5" fill="url(#gChipSheen)"/>`;
+        s += `<polygon points="${hex(15.5)}" fill="url(#gNut)" transform="rotate(${(r() * 30).toFixed(1)})"/>`;
+        s += `<circle r="11" fill="#9aa1a8"/><circle r="9.2" fill="url(#gNut)"/><circle r="5.2" fill="#050506"/><circle r="5.2" fill="none" stroke="#000" stroke-width="1.5"/>`;
+        break;
+      }
+      case 'header': {
+        s += shadow(96, 44, 2, 6, 7);
+        s += `<rect x="-48" y="-22" width="96" height="44" rx="2" fill="#151618"/>`;
+        s += `<rect x="-48" y="-22" width="96" height="44" rx="2" fill="url(#gChipSheen)"/>`;
+        s += `<rect x="-42" y="-16" width="84" height="32" fill="#0b0c0d"/>`;
+        s += `<rect x="-9" y="16" width="18" height="6" fill="#0b0c0d"/>`;
+        for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) {
+          const x = -32 + i * 16, y = -9 + j * 18;
+          s += `<rect x="${x - 2.6}" y="${y - 2.6}" width="5.2" height="5.2" fill="url(#gGold)"/>`;
+        }
+        s += `<text x="-38" y="31" font-family="Arial" font-size="8" font-weight="700" fill="#e05a45" opacity=".85">-12V</text>`;
+        break;
+      }
+    }
+    return s;
+  }
+
+  function hex(r) { const a = []; for (let i = 0; i < 6; i++) { const t = Math.PI / 6 + i * Math.PI / 3; a.push((Math.cos(t) * r).toFixed(1) + ',' + (Math.sin(t) * r).toFixed(1)); } return a.join(' '); }
+  function capCode(v) {
+    const pf = C.parseValue(v) / 1e-12;
+    let exp = 0, m = pf; while (m >= 100) { m /= 10; exp++; }
+    return `${Math.round(m)}${exp}`;
+  }
+
+  // the global lamp: soft warm light from the top left, its reflection only visible in patches
+  function lamp() {
+    return `<g clip-path="url(#cBoard)" pointer-events="none">` +
+      `<rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}" fill="url(#gLamp)"/>` +
+      `<g filter="url(#fSpec)"><ellipse cx="300" cy="170" rx="300" ry="160" fill="#fff8ea" opacity=".05"/></g>` +
+      `<rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}" fill="url(#gVignette)"/></g>`;
+  }
+
+  // one footprint (+ part if placed) as its own group, so the app can redraw a single part
+  function fpGroup(p, boardState, opts) {
+    opts = opts || {};
+    const d = opts.d || {};
+    const st = boardState.parts[p.ref];
+    const cls = ['fp', p.kind, opts.highlight && opts.highlight.has(p.ref) ? 'hl' : '', opts.selected === p.ref ? 'sel' : '', st.placed ? 'placed' : 'empty', opts.clickable && opts.clickable(p) ? 'clickable' : ''].join(' ');
+    let s = `<g class="${cls}" data-ref="${p.ref}">`;
+    s += footprint(p, st);
+    if (st.placed) {
+      const extra = { pos: boardState.pots[p.ref], ledLevel: p.ref === 'D4' && !st.flipped ? d.ledLevel || 0 : 0, hot: p.ref === 'U1' && st.flipped && d.power };
+      s += part(p, st, extra);
+    }
+    const f = FOOT[p.kind].map(v => v * S); const vertical = Math.abs(p.rot % 180) === 90;
+    const hw = (vertical ? f[1] : f[0]) / 2 + (p.kind === 'res' || p.kind === 'diode' ? (vertical ? 6 : 30) : 8);
+    const hh = (vertical ? f[0] : f[1]) / 2 + (p.kind === 'res' || p.kind === 'diode' ? (vertical ? 30 : 6) : 8);
+    s += `<rect class="hit" fill="transparent" x="${p.x - hw}" y="${p.y - hh}" width="${hw * 2}" height="${hh * 2}" rx="6"/>`;
+    return s + '</g>';
+  }
+
+  // ---------- whole scene ----------
+  // opts: { highlight: Set(ref), selected: ref, d: analysis, probe: node, hot: bool }
+  function scene(boardState, opts) {
+    opts = opts || {};
+    const d = opts.d || {};
+    let s = opts.noDefs ? '' : `<defs>${defs()}</defs>`;
+    s += board() + traces() + grime() + silkscreen();
+    s += '<g id="parts">';
+    for (const p of C.PARTS) s += fpGroup(p, boardState, opts);
+    s += '</g>';
+    s += testpoints(opts.probe);
+    s += lamp();
+    return s;
+  }
+
+  // small stand-alone icon of a part (tray / quiz)
+  function icon(kind, value, opts) {
+    opts = opts || {};
+    const p = { ref: opts.ref || kind, kind, x: 0, y: 0, rot: 0 };
+    const st = { value: value, placed: true, flipped: false };
+    const f = FOOT[kind];
+    const w = (kind === 'res' || kind === 'diode' ? 84 : f[0] + 16), h = Math.max(f[1] + 22, 40);
+    return `<svg viewBox="${-w / 2} ${-h / 2} ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${opts.noDefs ? '' : `<defs>${defs()}</defs>`}${part(p, st, { pos: 0.5 }, { icon: true })}</svg>`;
+  }
+
+  const api = { W, H, BOARD, PADS, FOOT, scene, fpGroup, icon, bands, padPos, defs, part };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.D1Y = Object.assign(root.D1Y || {}, { art: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – beginner lessons for the KICK kit (English + German).
+// Each step lists what to place, why, and what you should hear afterwards.
+
+(function (root) {
+  'use strict';
+
+  const STEPS = [
+    {
+      n: 1,
+      title: { en: 'Power', de: 'Strom' },
+      intro: {
+        en: 'Every module starts with power. The ribbon header J3 brings +12 V and −12 V from the case. C5 and C6 are buffer tanks right next to it: they swallow noise on the supply. R6 and the LED D4 are your power light.',
+        de: 'Jedes Modul fängt mit Strom an. Der Flachbandstecker J3 holt +12 V und −12 V aus dem Gehäuse. C5 und C6 sind kleine Puffertanks direkt daneben: Sie schlucken Störungen auf der Versorgung. R6 und die LED D4 sind deine Betriebsanzeige.',
+      },
+      done: {
+        en: 'The LED is on: power arrives. No sound yet – nothing is making any.',
+        de: 'Die LED leuchtet: Der Strom kommt an. Noch kein Ton – es gibt ja noch nichts, das einen macht.',
+      },
+      tip: {
+        en: 'Electrolytic caps have a minus side (the light stripe). The wrong way round they can pop.',
+        de: 'Elkos haben eine Minus-Seite (der helle Streifen). Falsch herum können sie platzen.',
+      },
+    },
+    {
+      n: 2,
+      title: { en: 'Trigger input', de: 'Trigger-Eingang' },
+      intro: {
+        en: 'A trigger is a short voltage step from a sequencer. C1 passes only the change (the edge), R1 drains C1 again. Together they turn a long gate into a tiny spike – the "kick" that starts everything.',
+        de: 'Ein Trigger ist ein kurzer Spannungssprung vom Sequencer. C1 lässt nur die Änderung durch (die Flanke), R1 entlädt C1 wieder. Zusammen machen sie aus einem langen Gate eine winzige Spitze – den Anstoß für alles Weitere.',
+      },
+      done: {
+        en: 'Hit TRIG: you hear a click. That is the spike at TP1. How long it lasts is R1 × C1 – here 10 kΩ × 100 nF = 1 ms.',
+        de: 'Drück TRIG: Du hörst ein Klicken. Das ist die Spitze an TP1. Wie lang sie ist, bestimmt R1 × C1 – hier 10 kΩ × 100 nF = 1 ms.',
+      },
+      tip: {
+        en: 'Ceramic caps are printed in code: 104 = 10 + four zeros pF = 100 nF.',
+        de: 'Keramik-Kondensatoren tragen einen Code: 104 = 10 und vier Nullen pF = 100 nF.',
+      },
+    },
+    {
+      n: 3,
+      title: { en: 'The resonator', de: 'Der Resonator' },
+      intro: {
+        en: 'Now the heart: the op-amp U1 with C2, C3, R3 and R5 forms a "bridged-T" filter. Hit it with the spike and it rings at one frequency – like a bell. The pitch comes from the two caps and the resistors: bigger values, deeper note.',
+        de: 'Jetzt das Herz: Der OpAmp U1 bildet mit C2, C3, R3 und R5 ein „Bridged-T“-Filter. Stößt die Spitze es an, schwingt es auf einer Frequenz – wie eine Glocke. Die Tonhöhe kommt von den beiden Kondensatoren und den Widerständen: größere Werte, tieferer Ton.',
+      },
+      done: {
+        en: 'Hit TRIG: a short low "blip" at TP2. It dies away almost instantly, because nothing keeps the bell ringing yet.',
+        de: 'Drück TRIG: ein kurzes, tiefes „Blip“ an TP2. Es ist sofort wieder weg, weil noch nichts die Glocke am Klingen hält.',
+      },
+      tip: {
+        en: 'Mind the notch on U1: it marks pin 1. A chip in the wrong way round gets hot and stays silent.',
+        de: 'Achte auf die Kerbe an U1: Sie markiert Pin 1. Ein falsch herum gesteckter Chip wird heiß und bleibt stumm.',
+      },
+    },
+    {
+      n: 4,
+      title: { en: 'Decay', de: 'Ausklang' },
+      intro: {
+        en: 'R2 feeds the output back into the filter. The bigger R2, the less the ringing is damped – the longer the kick booms.',
+        de: 'R2 führt den Ausgang zurück ins Filter. Je größer R2, desto weniger wird das Schwingen gebremst – desto länger dröhnt die Kick.',
+      },
+      done: {
+        en: 'Now it booms! Same pitch as before, but it rings out. That single resistor turned a blip into a kick drum.',
+        de: 'Jetzt wummert es! Gleiche Tonhöhe wie vorher, aber es klingt aus. Ein einziger Widerstand hat aus dem Blip eine Bassdrum gemacht.',
+      },
+      tip: {
+        en: 'Colour bands: yellow-violet-yellow = 4, 7, four zeros = 470 kΩ.',
+        de: 'Farbringe: gelb-violett-gelb = 4, 7 und vier Nullen = 470 kΩ.',
+      },
+    },
+    {
+      n: 5,
+      title: { en: 'Punch', de: 'Punch' },
+      intro: {
+        en: 'Real kicks start high and drop fast. D1 lets the trigger charge C4, and C4 empties through R4. While it is charged, it pulls the resonator up in pitch: a fast downward sweep.',
+        de: 'Echte Kicks starten hoch und fallen schnell ab. D1 lässt den Trigger C4 aufladen, C4 entleert sich über R4. Solange C4 geladen ist, zieht er den Resonator nach oben: ein schneller Pitch-Sweep nach unten.',
+      },
+      done: {
+        en: 'Hear the "thock" at the start? That is the pitch sweep. Its length is R4 × C4 = 22 ms.',
+        de: 'Hörst du das „Tock“ am Anfang? Das ist der Pitch-Sweep. Seine Länge ist R4 × C4 = 22 ms.',
+      },
+      tip: {
+        en: 'A diode only conducts one way. The black ring is the cathode (K).',
+        de: 'Eine Diode leitet nur in eine Richtung. Der schwarze Ring ist die Kathode (K).',
+      },
+    },
+    {
+      n: 6,
+      title: { en: 'Drive', de: 'Drive' },
+      intro: {
+        en: 'Q1 amplifies the signal, D2 and D3 (one each way) clip the peaks softly. Push it and the sine turns into something rounder and dirtier – more harmonics, more presence.',
+        de: 'Q1 verstärkt das Signal, D2 und D3 (je eine pro Richtung) kappen die Spitzen sanft. Drehst du auf, wird aus dem Sinus etwas Runderes, Dreckigeres – mehr Obertöne, mehr Präsenz.',
+      },
+      done: {
+        en: 'Listen at TP3: the kick sounds fuller. Look at the scope – the top of the wave is getting flatter.',
+        de: 'Hör an TP3: Die Kick klingt voller. Schau aufs Oszilloskop – die Welle wird oben flacher.',
+      },
+      tip: {
+        en: 'The flat side of the transistor must match the flat side printed on the board.',
+        de: 'Die flache Seite des Transistors muss zur aufgedruckten flachen Seite passen.',
+      },
+    },
+    {
+      n: 7,
+      title: { en: 'Panel', de: 'Frontplatte' },
+      intro: {
+        en: 'Last step: four pots replace fixed resistors, so you can play the circuit – TUNE, DECAY, PUNCH, DRIVE – and J2 sends it out.',
+        de: 'Letzter Schritt: Vier Potis ersetzen feste Widerstände, damit du die Schaltung spielen kannst – TUNE, DECAY, PUNCH, DRIVE – und J2 schickt alles raus.',
+      },
+      done: {
+        en: 'Done – your first module! Drag the pot shafts on the board and hit TRIG. Then open the RACK and patch it.',
+        de: 'Fertig – dein erstes Modul! Dreh an den Poti-Achsen auf der Platine und drück TRIG. Dann ab ins RACK und verkabeln.',
+      },
+      tip: {
+        en: 'Click any part to swap its value and hear what changes. That is how you really learn a circuit.',
+        de: 'Klick auf ein Bauteil, um seinen Wert zu tauschen und zu hören, was passiert. So lernt man eine Schaltung wirklich.',
+      },
+    },
+  ];
+
+  // what each part kind is, shown in the part inspector
+  const KINDS = {
+    res: { en: 'Resistor', de: 'Widerstand' },
+    film: { en: 'Film capacitor', de: 'Folienkondensator' },
+    cer: { en: 'Ceramic capacitor', de: 'Keramikkondensator' },
+    elec: { en: 'Electrolytic capacitor', de: 'Elektrolytkondensator (Elko)' },
+    dip8: { en: 'Dual op-amp (DIP-8)', de: 'Doppel-OpAmp (DIP-8)' },
+    to92: { en: 'NPN transistor', de: 'NPN-Transistor' },
+    diode: { en: 'Signal diode', de: 'Signaldiode' },
+    led: { en: 'LED', de: 'LED' },
+    pot: { en: 'Potentiometer', de: 'Potentiometer' },
+    jack: { en: '3.5 mm jack', de: '3,5-mm-Buchse' },
+    header: { en: 'Eurorack power header', de: 'Eurorack-Stromstecker' },
+  };
+
+  // role of each reference, one line
+  const ROLES = {
+    J3: { en: 'Brings ±12 V from the case.', de: 'Holt ±12 V aus dem Gehäuse.' },
+    C5: { en: 'Smooths the +12 V rail.', de: 'Glättet die +12-V-Leitung.' },
+    C6: { en: 'Smooths the −12 V rail.', de: 'Glättet die −12-V-Leitung.' },
+    R6: { en: 'Limits the LED current. Bigger = dimmer.', de: 'Begrenzt den LED-Strom. Größer = dunkler.' },
+    D4: { en: 'Power light.', de: 'Betriebsanzeige.' },
+    J1: { en: 'Trigger input from a sequencer.', de: 'Trigger-Eingang vom Sequencer.' },
+    C1: { en: 'Passes only the trigger edge. Bigger = longer, softer spike.', de: 'Lässt nur die Trigger-Flanke durch. Größer = längere, weichere Spitze.' },
+    R1: { en: 'Drains C1 between hits. Spike length = R1 × C1.', de: 'Entlädt C1 zwischen den Schlägen. Spitzenlänge = R1 × C1.' },
+    U1: { en: 'The op-amp that keeps the resonator ringing.', de: 'Der OpAmp, der den Resonator schwingen lässt.' },
+    R5: { en: 'Feeds the spike into the resonator; part of the pitch.', de: 'Führt die Spitze in den Resonator; bestimmt die Tonhöhe mit.' },
+    C2: { en: 'Resonator cap – sets the pitch. Bigger = deeper.', de: 'Resonator-Kondensator – bestimmt die Tonhöhe. Größer = tiefer.' },
+    C3: { en: 'Resonator cap – sets the pitch. Bigger = deeper.', de: 'Resonator-Kondensator – bestimmt die Tonhöhe. Größer = tiefer.' },
+    R3: { en: 'Tuning resistor (with the TUNE pot). Bigger = deeper.', de: 'Stimm-Widerstand (mit dem TUNE-Poti). Größer = tiefer.' },
+    R2: { en: 'Feedback – sets the decay. Bigger = longer boom.', de: 'Rückkopplung – bestimmt den Ausklang. Größer = längeres Wummern.' },
+    D1: { en: 'Lets the trigger charge C4 – one way only.', de: 'Lässt den Trigger C4 laden – nur in eine Richtung.' },
+    C4: { en: 'Stores the punch. Bigger = longer pitch sweep.', de: 'Speichert den Punch. Größer = längerer Pitch-Sweep.' },
+    R4: { en: 'Empties C4. Sweep length = R4 × C4.', de: 'Entleert C4. Sweep-Länge = R4 × C4.' },
+    R7: { en: 'Base resistor of Q1. Smaller = more drive.', de: 'Basiswiderstand von Q1. Kleiner = mehr Drive.' },
+    Q1: { en: 'Amplifies the kick for the drive stage.', de: 'Verstärkt die Kick für die Drive-Stufe.' },
+    D2: { en: 'Clips the positive peaks softly.', de: 'Kappt die positiven Spitzen sanft.' },
+    D3: { en: 'Clips the negative peaks softly.', de: 'Kappt die negativen Spitzen sanft.' },
+    RV1: { en: 'TUNE – the pitch.', de: 'TUNE – die Tonhöhe.' },
+    RV2: { en: 'DECAY – how long it rings.', de: 'DECAY – wie lang es klingt.' },
+    RV3: { en: 'PUNCH – depth of the pitch sweep.', de: 'PUNCH – Tiefe des Pitch-Sweeps.' },
+    RV4: { en: 'DRIVE – how hard it is pushed.', de: 'DRIVE – wie stark es angefahren wird.' },
+    J2: { en: 'Output to the mixer.', de: 'Ausgang zum Mixer.' },
+  };
+
+  const api = { STEPS, KINDS, ROLES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.D1Y = Object.assign(root.D1Y || {}, { lessons: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – school mode: question bank and the adaptive level logic.
+// Pure logic, runs in Node (tests) and in the browser.
+// Levels 1 (easy) … 5 (tricky). Right answers raise your level, wrong ones
+// lower it and come with an explanation.
+
+(function (root) {
+  'use strict';
+
+  const L = (en, de) => ({ en, de });
+
+  // type: 'mc' (text choices), 'listen' (A/B sound: mods on a full board), 'bands' (resistor picture)
+  const BANK = [
+    // ---- level 1
+    { id: 'led-res', lvl: 1, q: L('What must sit in series with an LED so it does not burn out?', 'Was muss mit einer LED in Reihe sitzen, damit sie nicht durchbrennt?'),
+      a: [L('A resistor', 'Ein Widerstand'), L('A capacitor', 'Ein Kondensator'), L('A second LED', 'Eine zweite LED'), L('Nothing', 'Nichts')], ok: 0,
+      why: L('The resistor limits the current. Without it the LED pulls as much as it can – and dies.', 'Der Widerstand begrenzt den Strom. Ohne ihn zieht die LED so viel sie kann – und stirbt.') },
+    { id: 'elec-stripe', lvl: 1, q: L('The light stripe on an electrolytic capacitor marks …', 'Der helle Streifen auf einem Elko markiert …'),
+      a: [L('the minus side', 'die Minus-Seite'), L('the plus side', 'die Plus-Seite'), L('the value', 'den Wert'), L('the voltage', 'die Spannung')], ok: 0,
+      why: L('The stripe is minus. Reversed, an electrolytic cap can bulge or even pop.', 'Der Streifen ist Minus. Falsch herum kann ein Elko sich aufblähen oder sogar platzen.') },
+    { id: 'chip-notch', lvl: 1, q: L('What does the notch on a chip tell you?', 'Was sagt dir die Kerbe auf einem Chip?'),
+      a: [L('Where pin 1 is', 'Wo Pin 1 ist'), L('That it is broken', 'Dass er kaputt ist'), L('Where to solder first', 'Wo man zuerst lötet'), L('The speed', 'Die Geschwindigkeit')], ok: 0,
+      why: L('Notch (or dot) = pin 1 side. Match it with the notch printed on the board.', 'Kerbe (oder Punkt) = Seite von Pin 1. Sie muss zur aufgedruckten Kerbe auf der Platine passen.') },
+    { id: 'listen-decay', lvl: 1, type: 'listen', q: L('Which kick rings longer?', 'Welche Kick klingt länger aus?'),
+      A: { parts: { R2: '1M' } }, B: { parts: { R2: '100k' } }, ok: 0,
+      why: L('A has the bigger R2 (feedback). Less damping = longer decay.', 'A hat das größere R2 (Rückkopplung). Weniger Bremse = längerer Ausklang.') },
+    { id: 'pitch-part', lvl: 1, q: L('Which parts mainly decide how deep the kick sounds?', 'Welche Bauteile bestimmen vor allem, wie tief die Kick klingt?'),
+      a: [L('C2 and C3', 'C2 und C3'), L('C5 and C6', 'C5 und C6'), L('The LED', 'Die LED'), L('The jacks', 'Die Buchsen')], ok: 0,
+      why: L('C2 and C3 (with R3, R5 and TUNE) set the resonator frequency. C5/C6 only clean the power.', 'C2 und C3 (mit R3, R5 und TUNE) bestimmen die Resonatorfrequenz. C5/C6 putzen nur den Strom.') },
+
+    // ---- level 2
+    { id: 'cer-473', lvl: 2, q: L('A ceramic cap is printed "473". Its value?', 'Auf einem Keramik-Kondensator steht „473“. Welcher Wert?'),
+      a: [L('47 nF', '47 nF'), L('473 pF', '473 pF'), L('4.7 µF', '4,7 µF'), L('47 pF', '47 pF')], ok: 0,
+      why: L('47 + three zeros = 47 000 pF = 47 nF.', '47 und drei Nullen = 47 000 pF = 47 nF.') },
+    { id: 'listen-punch', lvl: 2, type: 'listen', q: L('Which kick has more punch (a stronger "thock" at the start)?', 'Welche Kick hat mehr Punch (ein stärkeres „Tock“ am Anfang)?'),
+      A: { pots: { RV3: 0.05 } }, B: { pots: { RV3: 0.95 } }, ok: 1,
+      why: L('B has PUNCH turned up: it starts much higher and sweeps down.', 'Bei B ist PUNCH aufgedreht: Sie startet viel höher und fällt dann ab.') },
+    { id: 'diode-ring', lvl: 2, q: L('The black ring on a 1N4148 diode is …', 'Der schwarze Ring auf einer 1N4148-Diode ist …'),
+      a: [L('the cathode (K)', 'die Kathode (K)'), L('the anode (A)', 'die Anode (A)'), L('just decoration', 'nur Deko'), L('the tolerance', 'die Toleranz')], ok: 0,
+      why: L('Current flows from anode to cathode – towards the ring.', 'Der Strom fließt von der Anode zur Kathode – zum Ring hin.') },
+    { id: 'why-decouple', lvl: 2, q: L('Why do C5 and C6 sit right next to the power header?', 'Warum sitzen C5 und C6 direkt am Stromstecker?'),
+      a: [L('To swallow noise on the supply', 'Um Störungen auf der Versorgung zu schlucken'), L('To make the kick louder', 'Um die Kick lauter zu machen'), L('To tune the kick', 'Um die Kick zu stimmen'), L('To light the LED', 'Um die LED zu beleuchten')], ok: 0,
+      why: L('They are buffer tanks. Without them hum and hiss from the case get into the sound.', 'Sie sind Puffertanks. Ohne sie gelangen Brummen und Rauschen aus dem Gehäuse in den Sound.') },
+    { id: 'gen-bands', lvl: 2, gen: 'bands' },
+
+    // ---- level 3
+    { id: 'rc-trig', lvl: 3, q: L('R1 = 10 kΩ, C1 = 100 nF. How long is the trigger spike (R × C)?', 'R1 = 10 kΩ, C1 = 100 nF. Wie lang ist die Trigger-Spitze (R × C)?'),
+      a: [L('1 ms', '1 ms'), L('10 ms', '10 ms'), L('0.1 ms', '0,1 ms'), L('100 ms', '100 ms')], ok: 0,
+      why: L('10 000 Ω × 0.000 000 1 F = 0.001 s = 1 ms.', '10 000 Ω × 0,000 000 1 F = 0,001 s = 1 ms.') },
+    { id: 'gen-rc', lvl: 3, gen: 'rc' },
+    { id: 'r2-double', lvl: 3, q: L('You swap R2 for one twice as big. What happens?', 'Du tauschst R2 gegen einen doppelt so großen. Was passiert?'),
+      a: [L('The decay gets longer', 'Der Ausklang wird länger'), L('The pitch goes up an octave', 'Die Tonhöhe geht eine Oktave hoch'), L('It gets quieter', 'Es wird leiser'), L('Nothing', 'Nichts')], ok: 0,
+      why: L('R2 is the feedback: more resistance, less damping, longer ring. The pitch stays.', 'R2 ist die Rückkopplung: mehr Widerstand, weniger Bremse, längeres Klingen. Die Tonhöhe bleibt.') },
+    { id: 'listen-caps', lvl: 3, type: 'listen', q: L('One kick has bigger resonator caps (C2/C3). Which one?', 'Eine Kick hat größere Resonator-Kondensatoren (C2/C3). Welche?'),
+      A: { parts: { C2: '22n', C3: '22n' } }, B: { parts: { C2: '47n', C3: '47n' } }, ok: 1,
+      why: L('B is deeper: bigger caps take longer to charge, so the resonator swings slower.', 'B ist tiefer: Größere Kondensatoren brauchen länger zum Laden, der Resonator schwingt langsamer.') },
+    { id: 'debug-u1', lvl: 3, q: L('LED on, TP1 clicks, but TP2 stays silent. Most likely culprit?', 'LED an, TP1 klickt, aber an TP2 ist Stille. Wer ist am ehesten schuld?'),
+      a: [L('U1 missing or in the wrong way', 'U1 fehlt oder steckt falsch herum'), L('C1', 'C1'), L('The power header', 'Der Stromstecker'), L('D2', 'D2')], ok: 0,
+      why: L('The spike reaches TP1, so input and power work. The first thing after TP1 is the resonator around U1.', 'Die Spitze kommt an TP1 an, also funktionieren Eingang und Strom. Das Erste nach TP1 ist der Resonator um U1.') },
+    { id: 'd1-back', lvl: 3, q: L('D1 is soldered in backwards. What do you lose?', 'D1 ist falsch herum eingelötet. Was fehlt dann?'),
+      a: [L('The punch (pitch sweep)', 'Der Punch (Pitch-Sweep)'), L('The whole sound', 'Der ganze Sound'), L('The decay', 'Der Ausklang'), L('The LED', 'Die LED')], ok: 0,
+      why: L('D1 lets the trigger charge C4. Reversed it blocks, C4 stays empty – no sweep, but the kick still rings.', 'D1 lässt den Trigger C4 laden. Falsch herum sperrt sie, C4 bleibt leer – kein Sweep, aber die Kick klingt noch.') },
+
+    // ---- level 4
+    { id: 'caps-both', lvl: 4, q: L('You double both C2 and C3. The pitch …', 'Du verdoppelst C2 und C3. Die Tonhöhe …'),
+      a: [L('halves (one octave down)', 'halbiert sich (eine Oktave tiefer)'), L('drops to a quarter', 'fällt auf ein Viertel'), L('drops by ~30 %', 'sinkt um ~30 %'), L('doubles', 'verdoppelt sich')], ok: 0,
+      why: L('f = 1 / (2π·√(Ra·Rb·C2·C3)). Doubling both caps doubles the root → half the frequency.', 'f = 1 / (2π·√(Ra·Rb·C2·C3)). Beide verdoppeln verdoppelt die Wurzel → halbe Frequenz.') },
+    { id: 'caps-one', lvl: 4, q: L('You double only C2. The pitch …', 'Du verdoppelst nur C2. Die Tonhöhe …'),
+      a: [L('drops by about 30 %', 'sinkt um etwa 30 %'), L('halves', 'halbiert sich'), L('stays the same', 'bleibt gleich'), L('goes up', 'steigt')], ok: 0,
+      why: L('Only one cap under the root: f falls by √2 ≈ 1.41, i.e. to about 71 %.', 'Nur ein Kondensator unter der Wurzel: f fällt um √2 ≈ 1,41, also auf etwa 71 %.') },
+    { id: 'no-clip', lvl: 4, q: L('D2 and D3 are missing and you turn DRIVE up. What do you hear?', 'D2 und D3 fehlen und du drehst DRIVE auf. Was hörst du?'),
+      a: [L('Harsh, one-sided clipping', 'Harte, einseitige Verzerrung'), L('Nothing changes', 'Nichts ändert sich'), L('Silence', 'Stille'), L('A higher pitch', 'Eine höhere Tonhöhe')], ok: 0,
+      why: L('Without the diodes the transistor itself runs into its limits – abruptly and only on one side.', 'Ohne die Dioden läuft der Transistor selbst an seine Grenzen – abrupt und nur auf einer Seite.') },
+    { id: 'hum', lvl: 4, q: L('Your kick hums at 50 Hz, the LED is fine. What do you check first?', 'Deine Kick brummt mit 50 Hz, die LED ist okay. Was prüfst du zuerst?'),
+      a: [L('The decoupling caps C5/C6', 'Die Puffer-Kondensatoren C5/C6'), L('R2', 'R2'), L('D1', 'D1'), L('The TRIG jack', 'Die TRIG-Buchse')], ok: 0,
+      why: L('Hum on every active stage = dirty supply. C5/C6 missing or reversed.', 'Brummen auf allen aktiven Stufen = schmutzige Versorgung. C5/C6 fehlen oder stecken falsch.') },
+    { id: 'led-dim', lvl: 4, q: L('The LED is too dim. What do you change?', 'Die LED ist zu dunkel. Was änderst du?'),
+      a: [L('A smaller R6', 'Ein kleineres R6'), L('A bigger R6', 'Ein größeres R6'), L('A bigger C5', 'Ein größeres C5'), L('Turn the LED round', 'Die LED umdrehen')], ok: 0,
+      why: L('Less resistance → more current → brighter. 1 kΩ is about four times brighter than 4.7 kΩ.', 'Weniger Widerstand → mehr Strom → heller. 1 kΩ ist etwa viermal heller als 4,7 kΩ.') },
+
+    // ---- level 5
+    { id: 'calc-f', lvl: 5, q: L('R3 + TUNE = 97 kΩ, R5 = 100 kΩ, C2 = C3 = 33 nF. Roughly which pitch?', 'R3 + TUNE = 97 kΩ, R5 = 100 kΩ, C2 = C3 = 33 nF. Ungefähr welche Tonhöhe?'),
+      a: [L('≈ 49 Hz', '≈ 49 Hz'), L('≈ 15 Hz', '≈ 15 Hz'), L('≈ 150 Hz', '≈ 150 Hz'), L('≈ 490 Hz', '≈ 490 Hz')], ok: 0,
+      why: L('√(97k·100k) ≈ 98.5 kΩ; × 33 nF = 3.25 ms; 1 / (2π · 3.25 ms) ≈ 49 Hz.', '√(97k·100k) ≈ 98,5 kΩ; × 33 nF = 3,25 ms; 1 / (2π · 3,25 ms) ≈ 49 Hz.') },
+    { id: 'octave-up', lvl: 5, q: L('One octave higher, only by swapping caps. How?', 'Eine Oktave höher, nur durch Kondensatoren tauschen. Wie?'),
+      a: [L('Halve both C2 and C3', 'C2 und C3 halbieren'), L('Halve only C2', 'Nur C2 halbieren'), L('Double C4', 'C4 verdoppeln'), L('Halve C1', 'C1 halbieren')], ok: 0,
+      why: L('Halving both makes the root half as big → double frequency. (Quartering just one cap works too.)', 'Beide halbieren macht die Wurzel halb so groß → doppelte Frequenz. (Nur einen geviertelt geht auch.)') },
+    { id: 'sweep-long', lvl: 5, q: L('You want a longer pitch sweep but the same depth. What do you change?', 'Du willst einen längeren Pitch-Sweep, aber gleiche Tiefe. Was änderst du?'),
+      a: [L('A bigger C4 (or R4)', 'Ein größeres C4 (oder R4)'), L('PUNCH up', 'PUNCH aufdrehen'), L('A bigger C2', 'Ein größeres C2'), L('A smaller R2', 'Ein kleineres R2')], ok: 0,
+      why: L('R4 × C4 is the sweep time. PUNCH changes how far it sweeps, not how long.', 'R4 × C4 ist die Sweep-Zeit. PUNCH ändert, wie weit es fällt, nicht wie lange.') },
+    { id: 'listen-c1', lvl: 5, type: 'listen', q: L('Tricky: one kick has a much bigger C1. Which? (Listen to the very start.)', 'Knifflig: Eine Kick hat ein viel größeres C1. Welche? (Achte auf den allerersten Moment.)'),
+      A: { parts: { C1: '10n' } }, B: { parts: { C1: '1u' } }, ok: 1,
+      why: L('Bigger C1 = longer, softer spike: B has less click and a rounder attack.', 'Größeres C1 = längere, weichere Spitze: B hat weniger Klick und einen runderen Anfang.') },
+    { id: 'sweep-down', lvl: 5, q: L('Why does the punch sweep go down and not up?', 'Warum geht der Punch-Sweep nach unten und nicht nach oben?'),
+      a: [L('C4 empties, so its pull on the pitch fades', 'C4 entleert sich, sein Zug an der Tonhöhe lässt nach'), L('D1 reverses after the hit', 'D1 dreht sich nach dem Schlag um'), L('R2 gets bigger over time', 'R2 wird mit der Zeit größer'), L('The op-amp gets warm', 'Der OpAmp wird warm')], ok: 0,
+      why: L('Right after the trigger C4 is full and pushes the pitch up. As it drains through R4 the push fades.', 'Direkt nach dem Trigger ist C4 voll und schiebt die Tonhöhe hoch. Während er sich über R4 leert, lässt der Schub nach.') },
+  ];
+
+  const RANKS = [
+    L('Solder rookie', 'Lötlehrling'), L('Board builder', 'Platinenbauer'), L('Circuit reader', 'Schaltplanleser'),
+    L('Signal tracer', 'Signalverfolger'), L('Analog wizard', 'Analog-Zauberer'),
+  ];
+
+  // ---------- generators ----------
+  const E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82];
+  function fmtR(v) { return v >= 1e6 ? (+(v / 1e6).toFixed(2)) + ' MΩ' : v >= 1e3 ? (+(v / 1e3).toFixed(2)) + ' kΩ' : v + ' Ω'; }
+  function fmtRde(v) { return fmtR(v).replace('.', ','); }
+  function shuffle(a, r) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  function generate(kind, r) {
+    if (kind === 'bands') {
+      const base = E12[Math.floor(r() * E12.length)], exp = 1 + Math.floor(r() * 4); // 100 Ω … 820 kΩ
+      const v = base * Math.pow(10, exp);
+      // wrong answers: one decade off, and neighbours in the E12 row (no loops, always 3 distinct)
+      const bi = E12.indexOf(base);
+      const pool = [v * 10, v / 10, E12[(bi + 1) % 12] * Math.pow(10, exp), E12[(bi + 11) % 12] * Math.pow(10, exp), E12[(bi + 4) % 12] * Math.pow(10, exp)]
+        .filter(c => c >= 10 && Math.abs(c - v) > 1e-9);
+      const wrong = shuffle(pool, r).slice(0, 3);
+      const opts = shuffle([v, ...wrong], r);
+      return { id: 'gen-bands', lvl: 2, type: 'bands', value: v,
+        q: L('Read the colour bands. Which value is this resistor?', 'Lies die Farbringe. Welchen Wert hat dieser Widerstand?'),
+        a: opts.map(x => L(fmtR(x), fmtRde(x))), ok: opts.indexOf(v),
+        why: L('Band 1 and 2 are digits, band 3 is the number of zeros, gold = 5 % tolerance.', 'Ring 1 und 2 sind Ziffern, Ring 3 ist die Anzahl der Nullen, Gold = 5 % Toleranz.') };
+    }
+    if (kind === 'rc') {
+      const rs = [1e3, 4.7e3, 10e3, 22e3, 47e3, 100e3], cs = [10e-9, 100e-9, 1e-6, 2.2e-6];
+      const R = rs[Math.floor(r() * rs.length)], Cc = cs[Math.floor(r() * cs.length)];
+      const t = R * Cc;
+      const f = s => s >= 1 ? (+s.toFixed(2)) + ' s' : s >= 1e-3 ? (+(s * 1e3).toFixed(2)) + ' ms' : (+(s * 1e6).toFixed(1)) + ' µs';
+      const cands = shuffle([t, t * 10, t / 10, t * 100], r);
+      const cf = v => v >= 1e-6 ? (+(v * 1e6).toFixed(1)) + ' µF' : (+(v * 1e9).toFixed(0)) + ' nF';
+      return { id: 'gen-rc', lvl: 3, type: 'mc',
+        q: L(`R4 = ${fmtR(R)}, C4 = ${cf(Cc)}. How long is the sweep (R × C)?`, `R4 = ${fmtRde(R)}, C4 = ${cf(Cc).replace('.', ',')}. Wie lang ist der Sweep (R × C)?`),
+        a: cands.map(x => L(f(x), f(x).replace('.', ','))), ok: cands.indexOf(t),
+        why: L(`${fmtR(R)} × ${cf(Cc)} = ${f(t)}. Tip: kΩ × µF = ms.`, `${fmtRde(R)} × ${cf(Cc).replace('.', ',')} = ${f(t).replace('.', ',')}. Tipp: kΩ × µF = ms.`) };
+    }
+    return null;
+  }
+
+  function swapAB(o) {
+    const f = x => x.replace(/\b([AB])\b/g, m => (m === 'A' ? 'B' : 'A'));
+    return { en: f(o.en), de: f(o.de) };
+  }
+
+  // ---------- adaptive state ----------
+  function newState() { return { skill: 1, streak: 0, answered: 0, correct: 0, recent: [], best: 1 }; }
+  function level(st) { return Math.max(1, Math.min(5, Math.floor(st.skill + 0.0001))); }
+
+  function pick(st, r) {
+    r = r || Math.random;
+    const lv = level(st);
+    let pool = BANK.filter(q => q.lvl === lv && !st.recent.includes(q.id));
+    if (!pool.length) pool = BANK.filter(q => q.lvl === lv);
+    // now and then a question from one level below to keep it fair
+    if (lv > 1 && r() < 0.15) { const lower = BANK.filter(q => q.lvl === lv - 1 && !st.recent.includes(q.id)); if (lower.length) pool = lower; }
+    const q = pool[Math.floor(r() * pool.length)];
+    if (q.gen) return generate(q.gen, r);
+    const out = Object.assign({ type: 'mc' }, q);
+    if (out.type === 'listen') {
+      // swap A and B now and then, so the answer is not always the same button
+      if (r() < 0.5) { out.A = q.B; out.B = q.A; out.ok = 1 - q.ok; out.why = swapAB(q.why); }
+      return out;
+    }
+    // shuffle answers; keep track of the right one
+    const order = shuffle(q.a.map((_, i) => i), r);
+    out.a = order.map(i => q.a[i]);
+    out.ok = order.indexOf(q.ok);
+    return out;
+  }
+
+  function answer(st, q, correct) {
+    st.answered++;
+    st.recent = [q.id, ...st.recent.filter(x => x !== q.id)].slice(0, 10);
+    if (correct) {
+      st.correct++; st.streak++;
+      st.skill = Math.min(5.99, st.skill + 0.34 + Math.min(0.24, st.streak * 0.06));
+    } else {
+      st.streak = 0;
+      st.skill = Math.max(1, st.skill - 0.5);
+    }
+    st.best = Math.max(st.best, level(st));
+    return st;
+  }
+
+  const api = { BANK, RANKS, newState, level, pick, answer, generate };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.D1Y = Object.assign(root.D1Y || {}, { school: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – test mode: sound targets and repair jobs for the KICK kit.
+// Each task gives a starting board and a check on the analysed circuit.
+
+(function (root) {
+  'use strict';
+  const C = (root.D1Y && root.D1Y.circuit) || (typeof require !== 'undefined' ? require('./circuit.js') : null);
+  const L = (en, de) => ({ en, de });
+
+  function base(mods) {
+    const b = C.fullBoard();
+    mods = mods || {};
+    for (const r in mods.parts || {}) Object.assign(b.parts[r], mods.parts[r]);
+    Object.assign(b.pots, mods.pots || {});
+    return b;
+  }
+  const inRange = (v, lo, hi) => v >= lo && v <= hi;
+  // closeness 0..1 of a value to a range, on a log scale
+  function near(v, lo, hi) {
+    if (inRange(v, lo, hi)) return 1;
+    const x = v < lo ? Math.log(lo / Math.max(v, 1e-6)) : Math.log(v / hi);
+    return Math.max(0, 1 - x / Math.log(3));
+  }
+
+  const TASKS = [
+    // ---- sound targets: tweak pots and part values
+    { id: 'deep-boom', kind: 'target', title: L('Deep boom', 'Tiefes Wummern'),
+      brief: L('Build a deep, long 808-style boom: pitch 38–48 Hz, decay at least 0.35 s, little punch.', 'Bau ein tiefes, langes Wummern im 808-Stil: Tonhöhe 38–48 Hz, Ausklang mindestens 0,35 s, wenig Punch.'),
+      hint: L('DECAY up, or a bigger R2. Bigger C2/C3 go deeper.', 'DECAY auf oder ein größeres R2. Größere C2/C3 gehen tiefer.'),
+      start: {}, target: { pots: { RV1: 0.75, RV2: 0.95, RV3: 0.05, RV4: 0.15 }, parts: { R2: { value: '1M' } } },
+      score: d => [near(d.f0, 38, 48), near(d.tau, 0.35, 3), d.punch <= 1.3 ? 1 : near(1.3 / d.punch, 1, 9)] },
+    { id: 'tight-techno', kind: 'target', title: L('Tight techno kick', 'Knackige Techno-Kick'),
+      brief: L('Short and punchy: pitch 50–65 Hz, decay 0.08–0.18 s, strong punch.', 'Kurz und druckvoll: Tonhöhe 50–65 Hz, Ausklang 0,08–0,18 s, kräftiger Punch.'),
+      hint: L('DECAY down, PUNCH up, TUNE a bit higher.', 'DECAY runter, PUNCH hoch, TUNE etwas höher.'),
+      start: {}, target: { pots: { RV1: 0.15, RV2: 0.1, RV3: 0.8, RV4: 0.3 } },
+      score: d => [near(d.f0, 50, 65), near(d.tau, 0.08, 0.18), d.punch >= 2.2 ? 1 : near(d.punch, 2.2, 9)] },
+    { id: 'tom', kind: 'target', title: L('Turn it into a tom', 'Mach eine Tom draus'),
+      brief: L('The same circuit can be a tom: pitch 90–140 Hz, decay 0.1–0.3 s. Hint: TUNE alone will not get you there.', 'Dieselbe Schaltung kann eine Tom sein: Tonhöhe 90–140 Hz, Ausklang 0,1–0,3 s. Tipp: Mit TUNE allein schaffst du das nicht.'),
+      hint: L('Swap C2 and C3 for smaller caps – and give it more DECAY.', 'Tausch C2 und C3 gegen kleinere Kondensatoren – und gib mehr DECAY.'),
+      start: {}, target: { parts: { C2: { value: '10n' }, C3: { value: '22n' } }, pots: { RV1: 0.5, RV2: 0.8, RV3: 0.3, RV4: 0.2 } },
+      score: d => [near(d.f0, 90, 140), near(d.tau, 0.1, 0.3)] },
+    { id: 'dirty', kind: 'target', title: L('Distorted rumble', 'Verzerrtes Grollen'),
+      brief: L('Low and dirty: pitch 35–55 Hz, drive at least 6×.', 'Tief und dreckig: Tonhöhe 35–55 Hz, Drive mindestens 6-fach.'),
+      hint: L('DRIVE up – or a smaller R7 for even more gain.', 'DRIVE auf – oder ein kleineres R7 für noch mehr Verstärkung.'),
+      start: {}, target: { pots: { RV1: 0.6, RV2: 0.6, RV3: 0.4, RV4: 0.9 } },
+      score: d => [near(d.f0, 35, 55), d.drive >= 6 ? 1 : near(d.drive, 6, 99)] },
+
+    // ---- repair jobs: something is wrong, find and fix it
+    { id: 'fix-silent', kind: 'repair', title: L('Silent module', 'Stummes Modul'),
+      brief: L('A customer says: "LED on, but no sound." Probe the test points, find the faulty part and fix it.', 'Ein Kunde sagt: „LED an, aber kein Ton.“ Miss an den Testpunkten, finde das kaputte Bauteil und reparier es.'),
+      hint: L('TP1 clicks? Then look at the chip right after it.', 'Klickt TP1? Dann schau dir den Chip direkt danach an.'),
+      start: { parts: { U1: { flipped: true } } }, target: {},
+      fixed: (d, b) => !b.parts.U1.flipped && d.res },
+    { id: 'fix-punch', kind: 'repair', title: L('No punch', 'Kein Punch'),
+      brief: L('"PUNCH does nothing." The kick rings fine but starts flat. Find out why.', '„PUNCH macht gar nichts.“ Die Kick klingt, startet aber flach. Finde heraus, warum.'),
+      hint: L('Which part only conducts one way?', 'Welches Bauteil leitet nur in eine Richtung?'),
+      start: { parts: { D1: { flipped: true } } }, target: {},
+      fixed: d => d.punchOn },
+    { id: 'fix-mud', kind: 'repair', title: L('Muddy and too low', 'Matschig und zu tief'),
+      brief: L('"Even with TUNE fully up it sounds like mud." Compare the parts with the kit list.', '„Selbst mit TUNE ganz auf klingt es nach Matsch.“ Vergleich die Bauteile mit der Stückliste.'),
+      hint: L('Both resonator caps should be the same value.', 'Beide Resonator-Kondensatoren sollten den gleichen Wert haben.'),
+      start: { parts: { C2: { value: '100n' } } }, target: {},
+      fixed: (d, b) => C.parseValue(b.parts.C2.value) <= 47e-9 && d.f0 > 40 },
+    { id: 'fix-hum', kind: 'repair', title: L('Humming', 'Es brummt'),
+      brief: L('"There is a hum under every hit." Something on the power side is off.', '„Unter jedem Schlag liegt ein Brummen.“ Auf der Stromseite stimmt was nicht.'),
+      hint: L('Look at the two buffer tanks next to the header.', 'Schau dir die beiden Puffertanks neben dem Stecker an.'),
+      start: { parts: { C6: { placed: false } } }, target: {},
+      fixed: d => !d.hum && d.power },
+    { id: 'fix-blip', kind: 'repair', title: L('Only a blip', 'Nur ein Blip'),
+      brief: L('"It just goes blip, even with DECAY fully up."', '„Es macht nur Blip, selbst mit DECAY ganz auf.“'),
+      hint: L('Which resistor keeps the bell ringing?', 'Welcher Widerstand hält die Glocke am Klingen?'),
+      start: { parts: { R2: { placed: false } } }, target: {},
+      fixed: d => d.tau > 0.1 },
+  ];
+
+  function startBoard(task) { return base(task.start); }
+  function targetBoard(task) { return base(task.target); }
+
+  // 0..100 score for targets; repairs: 100 when fixed
+  function evaluate(task, board) {
+    const d = C.analyze(board);
+    if (!d.outJack || !d.drvStage) return { score: 0, done: false, d };
+    if (task.kind === 'repair') { const ok = !!task.fixed(d, board) && d.issues.length === 0 && !d.hum; return { score: ok ? 100 : 0, done: ok, d }; }
+    const parts = task.score(d);
+    const score = Math.round(100 * parts.reduce((a, b) => a * b, 1));
+    return { score, done: score >= 100, d, parts };
+  }
+
+  const api = { TASKS, startBoard, targetBoard, evaluate };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.D1Y = Object.assign(root.D1Y || {}, { challenges: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – the rack: finished modules on rails, patched by hand.
+// Draws SVG; the app wires up knobs, jacks, steps and cables.
+
+(function (root) {
+  'use strict';
+  const W = 1200, H = 560;
+  const RAIL = 34;
+
+  const MODULES = [
+    { id: 'step', x: 20, w: 380, title: 'STEP', sub: 'TRIGGER SEQUENCER', look: 'alu' },
+    { id: 'kick', x: 410, w: 200, title: 'KICK', sub: 'D1Y · YOUR BUILD', look: 'black' },
+    { id: 'mon', x: 620, w: 160, title: 'MONITOR', sub: 'SPEAKER OUT', look: 'graphite' },
+    { id: 'snare', x: 790, w: 120, title: 'SNARE', locked: true },
+    { id: 'hats', x: 920, w: 120, title: 'HATS', locked: true },
+    { id: 'fm', x: 1050, w: 130, title: 'FM DRUM', locked: true },
+  ];
+
+  const JACKS = [
+    { id: 'step.trig', x: 340, y: 470, dir: 'out', label: 'TRIG OUT' },
+    { id: 'kick.trig', x: 460, y: 470, dir: 'in', label: 'TRIG' },
+    { id: 'kick.out', x: 560, y: 470, dir: 'out', label: 'OUT' },
+    { id: 'mon.in', x: 700, y: 470, dir: 'in', label: 'IN' },
+  ];
+  const KNOBS = [
+    { id: 'RV1', x: 465, y: 170, r: 29, label: 'TUNE', cap: '#1b1c1f', line: '#f2a93b' },
+    { id: 'RV2', x: 555, y: 170, r: 29, label: 'DECAY', cap: '#1d1e21', line: '#f2a93b' },
+    { id: 'RV3', x: 465, y: 290, r: 29, label: 'PUNCH', cap: '#1a1b1e', line: '#ece6d6' },
+    { id: 'RV4', x: 555, y: 290, r: 29, label: 'DRIVE', cap: '#1e1f22', line: '#d34d2a' },
+    { id: 'bpm', x: 72, y: 165, r: 34, label: 'BPM', cap: '#25272b', line: '#ece6d6' },
+    { id: 'vol', x: 700, y: 165, r: 24, label: 'VOL', cap: '#232528', line: '#ece6d6' },
+  ];
+  function stepPos(i) { return [160 + (i % 8) * 30.5, i < 8 ? 175 : 290]; }
+
+  function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+  function defs() {
+    return `
+    <linearGradient id="rRail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e6e9"/><stop offset=".45" stop-color="#9aa1a8"/><stop offset=".55" stop-color="#7d848b"/><stop offset="1" stop-color="#c7ccd1"/></linearGradient>
+    <linearGradient id="rAlu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9ced3"/><stop offset=".5" stop-color="#aeb4ba"/><stop offset="1" stop-color="#959ca3"/></linearGradient>
+    <linearGradient id="rBlack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26282c"/><stop offset="1" stop-color="#141518"/></linearGradient>
+    <linearGradient id="rGraph" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3e44"/><stop offset="1" stop-color="#25282c"/></linearGradient>
+    <filter id="rBrush" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9 0.004" numOctaves="2" seed="3" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .22 -.02"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+    <filter id="rGrain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="9" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .1 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+    <radialGradient id="rKnobTop" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient>
+    <radialGradient id="rCapAlu" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#c3c8cd"/><stop offset="1" stop-color="#6f767d"/></radialGradient>
+    <radialGradient id="rNut" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#cfd4d9"/><stop offset=".75" stop-color="#7d858d"/><stop offset="1" stop-color="#4a5056"/></radialGradient>
+    <radialGradient id="rLedOn" cx="45%" cy="45%" r="65%"><stop offset="0" stop-color="#fff4ea"/><stop offset=".3" stop-color="#ffb24d"/><stop offset=".8" stop-color="#e3770f"/><stop offset="1" stop-color="#7a3a06"/></radialGradient>
+    <radialGradient id="rLedOff" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#9a7b55"/><stop offset=".5" stop-color="#4a3218"/><stop offset="1" stop-color="#1e1409"/></radialGradient>
+    <radialGradient id="rGlow"><stop offset="0" stop-color="#ffb04a" stop-opacity=".8"/><stop offset="1" stop-color="#ffb04a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="rLamp" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(240 60) scale(700 420)"><stop offset="0" stop-color="#fff6e6" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="rSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.5"/></filter>`;
+  }
+
+  function screw(x, y, seed) {
+    const a = hash(seed) % 180;
+    return `<circle cx="${x + 1}" cy="${y + 1.5}" r="6.5" fill="#000" opacity=".4" filter="url(#rSoft)"/><circle cx="${x}" cy="${y}" r="6.5" fill="url(#rNut)"/>` +
+      `<g transform="translate(${x} ${y}) rotate(${a})"><rect x="-4.2" y="-1" width="8.4" height="2" fill="#3a3f44"/><rect x="-1" y="-4.2" width="2" height="8.4" fill="#3a3f44"/></g>`;
+  }
+  function txt(x, y, s, size, fill, extra) {
+    return `<text x="${x}" y="${y}" font-family="'IBM Plex Mono', ui-monospace, monospace" font-weight="700" font-size="${size}" fill="${fill}" text-anchor="middle" letter-spacing="1.5" ${extra || ''}>${s}</text>`;
+  }
+
+  function knob(k, v, ink) {
+    const ang = -135 + v * 270;
+    const jit = (hash(k.id) % 40) - 20;
+    let s = `<g class="knob" data-knob="${k.id}" style="cursor:ns-resize">`;
+    // scale ticks on the panel
+    for (let i = 0; i <= 10; i++) {
+      const a = (-135 + i * 27) * Math.PI / 180, r1 = k.r + 6, r2 = k.r + (i % 5 === 0 ? 12 : 9);
+      s += `<line x1="${(k.x + Math.sin(a) * r1).toFixed(1)}" y1="${(k.y - Math.cos(a) * r1).toFixed(1)}" x2="${(k.x + Math.sin(a) * r2).toFixed(1)}" y2="${(k.y - Math.cos(a) * r2).toFixed(1)}" stroke="${ink}" stroke-opacity=".7" stroke-width="1.6"/>`;
+    }
+    s += `<circle cx="${k.x + 3}" cy="${k.y + 5}" r="${k.r + 1}" fill="#000" opacity=".55" filter="url(#rSoft)"/>`;
+    s += `<g class="krot" transform="translate(${k.x} ${k.y}) rotate(${(ang).toFixed(1)})">`;
+    // skirt with grip, body, aluminium cap
+    s += `<circle r="${k.r}" fill="${k.cap}"/>`;
+    for (let i = 0; i < 24; i++) s += `<rect x="-1.2" y="${-k.r}" width="2.4" height="${k.r * 0.28}" fill="#000" opacity=".45" transform="rotate(${i * 15 + jit})"/>`;
+    s += `<circle r="${k.r * 0.72}" fill="${k.cap}"/><circle r="${k.r * 0.72}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="1.2"/>`;
+    s += `<circle r="${k.r * 0.5}" fill="url(#rCapAlu)"/>`;
+    s += `<rect x="-1.8" y="${-k.r + 2}" width="3.6" height="${k.r * 0.5}" rx="1.2" fill="${k.line}"/>`;
+    s += `</g><circle cx="${k.x}" cy="${k.y}" r="${k.r}" fill="url(#rKnobTop)" pointer-events="none"/>`;
+    s += txt(k.x, k.y + k.r + 26, k.label, 13, ink);
+    s += `<circle cx="${k.x}" cy="${k.y}" r="${k.r + 8}" fill="transparent"/></g>`;
+    return s;
+  }
+
+  function jack(j, ink) {
+    return `<g class="jack" data-jack="${j.id}" style="cursor:crosshair">` +
+      `<circle cx="${j.x}" cy="${j.y}" r="26" fill="transparent"/>` +
+      (j.dir === 'out' ? `<rect x="${j.x - 22}" y="${j.y - 22}" width="44" height="44" rx="6" fill="#0d0e10" opacity=".85"/>` : '') +
+      `<circle cx="${j.x + 1.5}" cy="${j.y + 2}" r="14" fill="#000" opacity=".5" filter="url(#rSoft)"/>` +
+      `<polygon points="${hex(j.x, j.y, 14)}" fill="url(#rNut)"/>` +
+      `<circle cx="${j.x}" cy="${j.y}" r="9.5" fill="#9aa1a8"/><circle cx="${j.x}" cy="${j.y}" r="7.8" fill="url(#rNut)"/><circle cx="${j.x}" cy="${j.y}" r="4.6" fill="#050506"/>` +
+      txt(j.x, j.y - 30, j.label, 12, j.dir === 'out' ? '#ece6d6' : ink) + '</g>';
+  }
+  function hex(x, y, r) { const a = []; for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3 + (hash(x + ',' + y) % 30) * Math.PI / 180; a.push((x + Math.cos(t) * r).toFixed(1) + ',' + (y + Math.sin(t) * r).toFixed(1)); } return a.join(' '); }
+
+  function led(x, y, on, id) {
+    return `<g class="led" ${id ? `id="${id}"` : ''}><circle class="glow" cx="${x}" cy="${y}" r="16" fill="url(#rGlow)" opacity="${on ? 1 : 0}"/>` +
+      `<circle cx="${x}" cy="${y}" r="5.5" fill="#111"/><circle class="lamp" cx="${x}" cy="${y}" r="4.3" fill="url(#${on ? 'rLedOn' : 'rLedOff'})"/>` +
+      `<circle cx="${x - 1.4}" cy="${y - 1.6}" r="1.2" fill="#fff" opacity=".7"/></g>`;
+  }
+  function setLed(el, on) {
+    if (!el) return;
+    el.querySelector('.glow').setAttribute('opacity', on ? 1 : 0);
+    el.querySelector('.lamp').setAttribute('fill', `url(#${on ? 'rLedOn' : 'rLedOff'})`);
+  }
+
+  function panel(m) {
+    const top = RAIL - 6, h = H - 2 * RAIL + 12;
+    const fill = m.look === 'alu' ? 'url(#rAlu)' : m.look === 'black' ? 'url(#rBlack)' : 'url(#rGraph)';
+    let s = `<g class="module" data-module="${m.id}">`;
+    s += `<rect x="${m.x + 3}" y="${top + 4}" width="${m.w}" height="${h}" rx="2" fill="#000" opacity=".5" filter="url(#rSoft)"/>`;
+    if (m.locked) {
+      s += `<rect x="${m.x}" y="${top}" width="${m.w}" height="${h}" rx="2" fill="#16181b" stroke="#3a3f45" stroke-dasharray="6 5"/>`;
+      s += txt(m.x + m.w / 2, H / 2 - 6, m.title, 15, '#8d949b');
+      s += txt(m.x + m.w / 2, H / 2 + 18, 'SOON', 11, '#6b7178');
+      return s + '</g>';
+    }
+    s += `<rect x="${m.x}" y="${top}" width="${m.w}" height="${h}" rx="2" fill="${fill}"/>`;
+    s += `<rect x="${m.x}" y="${top}" width="${m.w}" height="${h}" rx="2" fill="#fff" filter="url(#${m.look === 'alu' ? 'rBrush' : 'rGrain'})"/>`;
+    s += `<rect x="${m.x + .5}" y="${top + .5}" width="${m.w - 1}" height="${h - 1}" rx="2" fill="none" stroke="#fff" stroke-opacity=".12"/>`;
+    s += screw(m.x + 14, top + 12, m.id + 'a') + screw(m.x + m.w - 14, top + h - 12, m.id + 'b');
+    if (m.w > 150) s += screw(m.x + m.w - 14, top + 12, m.id + 'c') + screw(m.x + 14, top + h - 12, m.id + 'd');
+    const ink = m.look === 'alu' ? '#1c1f23' : '#ece6d6';
+    s += txt(m.x + m.w / 2, top + 50, m.title, 22, ink, 'letter-spacing="4"');
+    s += txt(m.x + m.w / 2, top + 70, m.sub, 10, ink, 'fill-opacity=".65"');
+    if (m.id === 'kick') s += txt(m.x + m.w / 2, top + h - 30, 'SWTDR34MZ', 9, ink, 'fill-opacity=".6"');
+    return s + '</g>';
+  }
+
+  function cablePath(a, b) {
+    const dx = b.x - a.x, dist = Math.hypot(dx, b.y - a.y);
+    const sag = 34 + dist * 0.18;
+    return `M${a.x} ${a.y} C${a.x + dx * 0.15} ${a.y + sag} ${b.x - dx * 0.15} ${b.y + sag} ${b.x} ${b.y}`;
+  }
+  const CABLE_COLS = ['#e0b13a', '#d3532f', '#3f8fcf', '#5fae5a', '#c8c3b8'];
+  function cable(a, b, col, ghost) {
+    const d = cablePath(a, b);
+    const plug = (p) => `<g class="plug" data-plug="${p.id || ''}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="11" fill="#1a1b1d"/><circle cx="${p.x}" cy="${p.y}" r="11" fill="url(#rKnobTop)"/><circle cx="${p.x}" cy="${p.y}" r="7" fill="${col}"/><circle cx="${p.x - 2}" cy="${p.y - 2.5}" r="2.2" fill="#fff" opacity=".45"/></g>`;
+    return `<g class="cable" opacity="${ghost ? .6 : 1}" pointer-events="${ghost ? 'none' : 'auto'}"><path d="${d}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="9" transform="translate(3 6)" filter="url(#rSoft)"/>` +
+      `<path d="${d}" fill="none" stroke="#111" stroke-width="8.5" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round"/>` +
+      `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1.6" transform="translate(-1 -1.5)"/>` +
+      plug(a) + plug(b) + '</g>';
+  }
+
+  // state: { pots, bpm, vol, steps[16], cur, run, cables:[{a,b}], kickLed, locked }
+  function scene(st, drag) {
+    let s = `<defs>${defs()}</defs>`;
+    s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#0c0d0f"/>`;
+    // rails with threaded strip holes
+    for (const y of [0, H - RAIL]) {
+      s += `<rect x="0" y="${y}" width="${W}" height="${RAIL}" fill="url(#rRail)"/><rect x="0" y="${y + 13}" width="${W}" height="8" fill="#4d545b" opacity=".5"/>`;
+      for (let x = 12; x < W; x += 24) s += `<ellipse cx="${x}" cy="${y + 17}" rx="5" ry="3" fill="#1f2327" opacity=".85"/>`;
+    }
+    for (const m of MODULES) s += panel(m);
+
+    // STEP module contents
+    const ink = '#1c1f23';
+    s += knob(KNOBS[4], (st.bpm - 60) / 120, ink);
+    s += `<text x="72" y="256" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="16" fill="#1c1f23" text-anchor="middle">${Math.round(st.bpm)}</text>`;
+    s += `<g class="runbtn" data-run="1" style="cursor:pointer"><rect x="40" y="300" width="64" height="44" rx="6" fill="#000" opacity=".35" transform="translate(2 3)"/><rect x="40" y="300" width="64" height="44" rx="6" fill="${st.run ? '#c7612a' : '#2a2d31'}"/><rect x="40" y="300" width="64" height="44" rx="6" fill="url(#rKnobTop)"/>` +
+      txt(72, 328, st.run ? 'STOP' : 'RUN', 15, '#ece6d6') + '</g>';
+    for (let i = 0; i < 16; i++) {
+      const [x, y] = stepPos(i);
+      const on = st.steps[i];
+      s += `<g class="stepbtn" data-step="${i}" style="cursor:pointer">` + led(x, y - 28, st.run && st.cur === i, 'sled' + i) +
+        `<rect x="${x - 11}" y="${y - 12}" width="22" height="30" rx="4" fill="#000" opacity=".35" transform="translate(1.5 2.5)"/>` +
+        `<rect x="${x - 11}" y="${y - 12}" width="22" height="30" rx="4" fill="${on ? '#e8a43c' : '#d8dcdf'}"/>` +
+        `<rect x="${x - 11}" y="${y - 12}" width="22" height="30" rx="4" fill="url(#rKnobTop)"/>` +
+        txt(x, y + 38, String(i + 1), 11, ink) + '</g>';
+    }
+    s += txt(275, 380, '4 / 4 · 16TH NOTES', 10, ink, 'fill-opacity=".6"');
+
+    // KICK module
+    if (st.locked) {
+      s += txt(510, 260, 'NOT BUILT', 16, '#ece6d6', 'fill-opacity=".6"');
+    } else {
+      for (let i = 0; i < 4; i++) s += knob(KNOBS[i], st.pots[KNOBS[i].id], '#ece6d6');
+      s += led(510, 395, st.kickLed, 'kickLed');
+    }
+    // MONITOR
+    s += knob(KNOBS[5], st.vol, '#ece6d6');
+    s += `<circle cx="700" cy="330" r="54" fill="#141518"/>`;
+    for (let yy = -48; yy <= 48; yy += 8) for (let xx = -48; xx <= 48; xx += 8) if (xx * xx + yy * yy < 46 * 46) s += `<circle cx="${700 + xx + (yy / 8 % 2 ? 4 : 0)}" cy="${330 + yy}" r="2.4" fill="#050506"/>`;
+    s += `<circle cx="700" cy="330" r="54" fill="url(#rKnobTop)"/>`;
+
+    for (const j of JACKS) if (!(st.locked && j.id.startsWith('kick'))) s += jack(j, j.id.startsWith('step') ? ink : '#ece6d6');
+    // cables
+    st.cables.forEach((c, i) => {
+      const a = JACKS.find(j => j.id === c.a), b = JACKS.find(j => j.id === c.b);
+      if (a && b) s += cable(Object.assign({}, a), Object.assign({}, b), CABLE_COLS[(c.col == null ? i : c.col) % CABLE_COLS.length]);
+    });
+    if (drag) s += cable(drag.from, drag.to, CABLE_COLS[st.cables.length % CABLE_COLS.length], true);
+    s += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#rLamp)" pointer-events="none"/>`;
+    return s;
+  }
+
+  function knobTransform(k, v) { return `translate(${k.x} ${k.y}) rotate(${(-135 + v * 270).toFixed(1)})`; }
+  const api = { W, H, MODULES, JACKS, KNOBS, scene, stepPos, setLed, knobTransform };
+  root.D1Y = Object.assign(root.D1Y || {}, { rack: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// D1Y – the app: modes BUILD / TEST / SCHOOL / RACK, audio, scope, interaction.
+(function () {
+  'use strict';
+  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, i18n } = window.D1Y;
+  const { t, tr } = i18n;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------- persistence (browser storage can be blocked: never crash) ----------
+  function load(k, def) { try { const v = localStorage.getItem('d1y.' + k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
+  function save(k, v) { try { localStorage.setItem('d1y.' + k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+  function validBoard(b) { return b && b.parts && b.pots && C.PARTS.every(p => b.parts[p.ref]); }
+
+  const st = {
+    mode: load('mode', 'build'),
+    build: load('build', null),
+    school: load('school', null) || SC.newState(),
+    scores: load('scores', {}),
+    rack: load('rack', null),
+    task: null, taskBoards: {}, hintShown: {},
+    selected: null, trayPick: null,
+    probe: 'jack',
+    q: null, qAnswered: null,
+    just: null,
+  };
+  if (!st.build || !validBoard(st.build.board)) st.build = { board: C.emptyBoard(), step: 1, done: false };
+  if (!st.rack || !Array.isArray(st.rack.cables)) st.rack = { bpm: 122, vol: 0.8, steps: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0].map(Boolean), cables: [], borrowed: false, pots: { RV1: 0.5, RV2: 0.45, RV3: 0.55, RV4: 0.25 } };
+  if (!['build', 'test', 'school', 'rack'].includes(st.mode)) st.mode = 'build';
+  const saveBuild = () => save('build', st.build);
+  const saveRack = () => save('rack', st.rack);
+
+  // ---------- audio ----------
+  let ac = null, master = null;
+  function audio() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC(); master = ac.createGain(); master.gain.value = 0.85; master.connect(ac.destination);
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function toBuffer(arr) { const b = ac.createBuffer(1, arr.length, 48000); b.copyToChannel(arr, 0); return b; }
+  function play(arr, when, gain) {
+    if (!audio()) return;
+    const src = ac.createBufferSource(); src.buffer = arr instanceof AudioBuffer ? arr : toBuffer(arr);
+    const g = ac.createGain(); g.gain.value = gain == null ? 1 : gain;
+    src.connect(g); g.connect(master); src.start(when || 0);
+  }
+
+  // ---------- helpers ----------
+  function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
+  function curBoard() { return st.mode === 'test' && st.task ? st.taskBoards[st.task] : st.build.board; }
+  const icons = {};
+  function icon(kind, value) { const k = kind + '|' + value; return icons[k] || (icons[k] = A.icon(kind, value, { noDefs: true })); }
+  function svgPoint(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+  function partsOfStep(n) { return C.PARTS.filter(p => p.step === n); }
+
+  // ---------- header ----------
+  function renderHeader() {
+    document.documentElement.lang = i18n.getLang();
+    $('tagline').textContent = t('tagline');
+    document.querySelectorAll('#tabs button').forEach(b => { b.textContent = t(b.dataset.mode); b.classList.toggle('on', b.dataset.mode === st.mode); });
+    $('kits').innerHTML = `<span class="kit on">KICK${st.build.done ? ' ✓' : ''}</span>` + ['SNARE', 'HATS', 'FM', 'SEQ+MIX'].map(k => `<span class="kit locked">${k}<small>${t('soon')}</small></span>`).join('');
+    $('langBtn').textContent = i18n.getLang() === 'de' ? 'EN' : 'DE';
+    $('trigHint').textContent = t('trigHint');
+    $('foot').innerHTML = `D1Y v${esc(window.D1Y_VERSION || '')} · ${esc(t('footer'))} · <a href="https://swtdr34mz-afk.github.io/SWTD.audio/" target="_blank" rel="noopener">SWTD AUDIO</a> · <a href="https://discord.gg/38wPnGZb7" target="_blank" rel="noopener">Discord</a> · <a href="https://ko-fi.com/swtdr34mz" target="_blank" rel="noopener">Ko-fi</a>`;
+  }
+
+  function render() {
+    renderHeader();
+    const m = st.mode;
+    const show = (id, on) => $(id).toggleAttribute('hidden', !on); // SVG elements have no .hidden property
+    show('board', m === 'build' || m === 'test');
+    show('rack', m === 'rack');
+    show('schoolStage', m === 'school');
+    show('bench', m !== 'school');
+    if (m === 'build') { renderBoard(); renderBuildSide(); }
+    else if (m === 'test') { if (!st.task) selectTask(firstOpenTask(), true); renderBoard(); renderTestSide(); }
+    else if (m === 'school') { renderSchool(); }
+    else if (m === 'rack') { renderRack(); renderRackSide(); }
+    updateProbeLabel();
+  }
+
+  // ---------- board ----------
+  function boardOpts() {
+    const b = curBoard();
+    const d = C.analyze(b);
+    const hl = new Set();
+    let clickable;
+    if (st.mode === 'build' && !st.build.done) {
+      for (const p of partsOfStep(st.build.step)) if (!b.parts[p.ref].placed) hl.add(p.ref);
+      clickable = p => p.step === st.build.step && !b.parts[p.ref].placed;
+    } else clickable = p => !b.parts[p.ref].placed && (st.mode === 'test');
+    const probe = st.mode === 'test' ? st.probe : (d.reach === 'jack' ? null : d.reach);
+    return { d, highlight: hl, selected: st.selected || st.trayPick, clickable, probe, noDefs: true };
+  }
+  function renderBoard() {
+    const svg = $('board');
+    svg.innerHTML = A.scene(curBoard(), boardOpts());
+    if (st.just) {
+      const g = svg.querySelector(`[data-ref="${st.just}"]`);
+      if (g) { g.classList.add('just'); smoke(svg, C.BY_REF[st.just]); }
+      st.just = null;
+    }
+  }
+  function redrawPart(ref) {
+    const svg = $('board');
+    const old = svg.querySelector(`[data-ref="${ref}"]`);
+    if (!old) return renderBoard();
+    const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    tmp.innerHTML = A.fpGroup(C.BY_REF[ref], curBoard(), boardOpts());
+    old.replaceWith(tmp.firstChild);
+  }
+  function smoke(svg, p) {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('pointer-events', 'none');
+    let s = '';
+    for (let i = 0; i < 3; i++) s += `<circle class="smoke" cx="${p.x + (i - 1) * 10}" cy="${p.y - 6}" r="${7 + i * 2}" fill="#d9dde2" opacity="0" style="animation-delay:${i * 90}ms; transform-box: fill-box; transform-origin: center"/>`;
+    g.innerHTML = s; svg.appendChild(g);
+    setTimeout(() => g.remove(), 1500);
+  }
+
+  function placePart(ref, how) {
+    const b = curBoard(), p = C.BY_REF[ref];
+    if (st.mode === 'build' && !st.build.done) {
+      if (b.parts[ref].placed) return;
+      if (p.step !== st.build.step) { toast(`${t('notYet')} ${p.step}.`); return; }
+      b.parts[ref].placed = true; b.parts[ref].flipped = false; b.parts[ref].value = p.value;
+      st.just = ref; st.trayPick = null;
+      const stepComplete = C.stepDone(b, st.build.step);
+      if (stepComplete && st.build.step === C.STEPS) st.build.done = true;
+      saveBuild(); renderBoard(); renderBuildSide(); renderHeader(); updateProbeLabel();
+      if (stepComplete) setTimeout(trigger, 450);
+      return;
+    }
+    if (st.mode === 'test') {
+      b.parts[ref].placed = true; st.just = ref; st.selected = ref;
+      afterTestChange();
+    }
+  }
+
+  // board pointer handling: clicks on footprints, dragging pot shafts, test points
+  let potDrag = null;
+  function boardDown(e) {
+    const tp = e.target.closest('.tp');
+    if (tp && st.mode === 'test') { st.probe = tp.dataset.tp; renderBoard(); updateProbeLabel(); trigger(); return; }
+    const g = e.target.closest('.fp'); if (!g) { if (st.selected) { st.selected = null; render(); } return; }
+    const ref = g.dataset.ref, p = C.BY_REF[ref], b = curBoard();
+    if (p.kind === 'pot' && b.parts[ref].placed && (st.build.done || st.mode === 'test')) {
+      potDrag = { ref, y: e.clientY, v: b.pots[ref], moved: false };
+      $('board').setPointerCapture(e.pointerId);
+      return;
+    }
+    if (!b.parts[ref].placed) {
+      if (st.mode === 'build' && st.trayPick && st.trayPick !== ref) { toast(t('wrongSpot')); return; }
+      placePart(ref);
+      return;
+    }
+    st.selected = st.selected === ref ? null : ref;
+    renderBoard();
+    if (st.mode === 'build') renderBuildSide(); else renderTestSide();
+  }
+  function boardMove(e) {
+    if (!potDrag) return;
+    const b = curBoard();
+    const v = Math.max(0, Math.min(1, potDrag.v + (potDrag.y - e.clientY) / 180));
+    if (Math.abs(potDrag.y - e.clientY) > 2) potDrag.moved = true;
+    b.pots[potDrag.ref] = v;
+    redrawPart(potDrag.ref);
+  }
+  function boardUp() {
+    if (!potDrag) return;
+    const ref = potDrag.ref, moved = potDrag.moved; potDrag = null;
+    if (!moved) { st.selected = st.selected === ref ? null : ref; renderBoard(); }
+    if (st.mode === 'build') { saveBuild(); renderBuildSide(); } else afterTestChange(true);
+    if (moved) trigger();
+  }
+
+  // tray: click to pick, or drag a part onto the board
+  let trayDrag = null;
+  function trayDown(e) {
+    const el = e.target.closest('.pt'); if (!el || el.classList.contains('used')) return;
+    trayDrag = { ref: el.dataset.ref, x: e.clientX, y: e.clientY, ghost: null };
+    el.setPointerCapture(e.pointerId);
+  }
+  function trayMove(e) {
+    if (!trayDrag) return;
+    if (!trayDrag.ghost && Math.hypot(e.clientX - trayDrag.x, e.clientY - trayDrag.y) > 6) {
+      const p = C.BY_REF[trayDrag.ref];
+      const gh = document.createElement('div'); gh.className = 'dragGhost'; gh.innerHTML = icon(p.kind, p.value);
+      document.body.appendChild(gh); trayDrag.ghost = gh;
+    }
+    if (trayDrag.ghost) {
+      trayDrag.ghost.style.left = e.clientX + 'px'; trayDrag.ghost.style.top = e.clientY + 'px';
+      document.querySelectorAll('#board .fp.drop').forEach(x => x.classList.remove('drop'));
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const g = under && under.closest && under.closest('#board .fp');
+      if (g) g.classList.add('drop');
+    }
+  }
+  function trayUp(e) {
+    if (!trayDrag) return;
+    const d = trayDrag; trayDrag = null;
+    if (!d.ghost) { st.trayPick = st.trayPick === d.ref ? null : d.ref; renderBoard(); renderBuildSide(); return; }
+    d.ghost.remove();
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const g = under && under.closest && under.closest('#board .fp');
+    document.querySelectorAll('#board .fp.drop').forEach(x => x.classList.remove('drop'));
+    if (!g) return;
+    if (g.dataset.ref !== d.ref) { toast(t('wrongSpot')); return; }
+    placePart(d.ref);
+  }
+
+  // ---------- BUILD side panel ----------
+  let viewStep = null; // a finished step whose text is shown again
+  function renderBuildSide() {
+    const b = st.build.board, cur = st.build.step;
+    const shown = viewStep || cur;
+    const L = LS.STEPS[shown - 1];
+    let h = `<h2>${t('build')} · KICK</h2><div class="dots">`;
+    for (let i = 1; i <= C.STEPS; i++) {
+      const done = C.stepDone(b, i);
+      h += `<button data-step="${i}" class="${done ? 'done' : ''} ${i === shown ? 'cur' : ''}" ${i > cur ? 'disabled' : ''}>${i}</button>`;
+    }
+    h += `</div><h3>${t('step')} ${shown} · ${esc(tr(L.title))}</h3><p>${esc(tr(L.intro))}</p>`;
+    const complete = C.stepDone(b, shown);
+    if (!complete) {
+      h += `<h2>${t('partsToPlace')}</h2><div class="tray" id="tray">`;
+      for (const p of partsOfStep(shown)) {
+        const used = b.parts[p.ref].placed;
+        h += `<div class="pt ${used ? 'used' : ''} ${st.trayPick === p.ref ? 'sel' : ''}" data-ref="${p.ref}">${icon(p.kind, p.value)}<b>${p.ref}</b><span>${esc(partLabel(p))}</span></div>`;
+      }
+      h += `</div><p class="hintline" style="font-size:13px;color:var(--muted)">${esc(t('placeHint'))}</p>`;
+    } else {
+      h += `<div class="note good"><b>${shown === C.STEPS && st.build.done ? t('allDone') : t('stepDone')}</b><br>${esc(tr(L.done))}</div>`;
+      if (shown === cur && cur < C.STEPS) h += `<div class="row"><button class="btn primary" id="nextStep">${t('next')} →</button></div>`;
+      if (viewStep && viewStep !== cur) h += `<div class="row"><button class="btn" id="backCur">${t('step')} ${cur} →</button></div>`;
+    }
+    h += `<div class="note"><b>${t('tip')}:</b> ${esc(tr(L.tip))}</div>`;
+    if (st.build.done && !viewStep) {
+      h += `<div class="row"><button class="btn primary" id="goRack">${t('toRack')} →</button></div>`;
+      h += `<h2 style="margin-top:14px">${t('experiment')}</h2>`;
+      h += st.selected ? inspector(st.selected, true) : `<p style="font-size:14px;color:var(--muted)">${esc(t('clickPart'))}</p>`;
+      h += `<div class="row"><button class="btn small" id="restart">${t('restart')}</button></div>`;
+    } else if (st.selected) h += inspector(st.selected, false);
+    $('side').innerHTML = h;
+  }
+  function partLabel(p) { if (p.label) return p.label; const v = C.parseValue(p.value); return isFinite(v) && unitOf(p) ? C.fmtValue(v, unitOf(p)) : p.value; }
+  function unitOf(p) { return p.kind === 'res' || p.kind === 'pot' ? 'Ω' : (p.kind === 'film' || p.kind === 'cer' || p.kind === 'elec') ? 'F' : ''; }
+
+  // part inspector (edit: value / orientation / solder)
+  function inspector(ref, edit) {
+    const b = curBoard(), p = C.BY_REF[ref], ps = b.parts[ref];
+    let h = `<div class="insp"><div class="ttl">${icon(p.kind, ps.value)}<div><b>${p.ref}</b><span>${esc(tr(LS.KINDS[p.kind]))}${p.label ? ' · ' + p.label : ''}</span></div></div>`;
+    h += `<p style="margin:8px 0;font-size:14px">${esc(tr(LS.ROLES[ref]))}</p>`;
+    if (!ps.placed) h += `<p class="warn">${t('noPart')}</p>`;
+    if (edit) {
+      if (ps.placed && p.choices) {
+        h += `<div class="row"><label>${t('value')} <select id="valSel">${p.choices.map(c => `<option ${c === ps.value ? 'selected' : ''} value="${c}">${C.fmtValue(C.parseValue(c), unitOf(p))}</option>`).join('')}</select></label></div>`;
+      }
+      if (ps.placed && p.pol) h += `<div class="row"><span class="${ps.flipped ? 'warn' : 'ok'}">${ps.flipped ? t('orientationBad') : t('orientationOk')}</span><button class="btn small" id="flipBtn">${t('flip')}</button></div>`;
+      h += `<div class="row">${ps.placed ? `<button class="btn small" id="desolder">${t('remove')}</button>` : `<button class="btn small" id="solderIn">${t('place')}</button>`}</div>`;
+    }
+    return h + '</div>';
+  }
+  function inspectorEvents(e) {
+    const ref = st.selected; if (!ref) return;
+    const b = curBoard(); const ps = b.parts[ref];
+    if (e.target.id === 'flipBtn') ps.flipped = !ps.flipped;
+    else if (e.target.id === 'desolder') ps.placed = false;
+    else if (e.target.id === 'solderIn') { ps.placed = true; st.just = ref; }
+    else return false;
+    changed();
+    return true;
+  }
+  function changed() {
+    if (st.mode === 'test') afterTestChange();
+    else { saveBuild(); renderBoard(); renderBuildSide(); updateProbeLabel(); }
+  }
+
+  // ---------- TEST mode ----------
+  function firstOpenTask() { const x = T.TASKS.find(k => !(st.scores[k.id] >= 100)); return (x || T.TASKS[0]).id; }
+  function selectTask(id, quiet) {
+    st.task = id; st.selected = null;
+    if (!st.taskBoards[id]) st.taskBoards[id] = T.startBoard(T.TASKS.find(k => k.id === id));
+    const task = T.TASKS.find(k => k.id === id);
+    st.probe = 'jack';
+    if (!quiet) render();
+    return task;
+  }
+  function afterTestChange(noBoard) {
+    const task = T.TASKS.find(k => k.id === st.task);
+    const ev = T.evaluate(task, curBoard());
+    const before = st.scores[task.id] || 0;
+    if (ev.score > before) { st.scores[task.id] = ev.score; save('scores', st.scores); }
+    if (ev.done && before < 100) toast('✓ ' + t('solved'));
+    if (!noBoard) renderBoard();
+    renderTestSide(); updateProbeLabel();
+  }
+  function renderTestSide() {
+    const task = T.TASKS.find(k => k.id === st.task);
+    const ev = T.evaluate(task, curBoard());
+    const list = kind => T.TASKS.filter(k => k.kind === kind).map(k => {
+      const sc = st.scores[k.id] || 0;
+      return `<button class="task ${k.id === st.task ? 'on' : ''}" data-task="${k.id}"><span>${esc(tr(k.title))}</span><span class="sc ${sc >= 100 ? 'full' : ''}">${sc >= 100 ? '✓' : sc ? sc + '%' : '–'}</span></button>`;
+    }).join('');
+    let h = `<h2>${t('targets')}</h2><div class="tasks">${list('target')}</div><h2>${t('repairs')}</h2><div class="tasks">${list('repair')}</div>`;
+    h += `<h3>${esc(tr(task.title))}</h3><p>${esc(tr(task.brief))}</p>`;
+    if (task.kind === 'target') {
+      h += `<div class="row"><button class="btn" id="playTarget">${t('playTarget')}</button><button class="btn" id="playMine">${t('playMine')}</button></div>`;
+      h += `<div class="meter"><i style="width:${ev.score}%"></i></div><div style="font-family:var(--mono);font-size:13px;color:var(--muted)">${t('match')}: ${ev.score}%</div>`;
+      const d = ev.d;
+      h += `<div class="stats"><div><b>${d.res ? Math.round(d.f0) : '–'}</b><span>HZ</span></div><div><b>${d.res ? d.tau.toFixed(2) : '–'}</b><span>${t('decay').toUpperCase()} S</span></div><div><b>${d.punchOn ? d.punch.toFixed(1) : '0'}</b><span>PUNCH</span></div><div><b>${d.drvStage ? d.drive.toFixed(1) : '–'}×</b><span>DRIVE</span></div></div>`;
+    } else {
+      h += `<p style="font-size:14px;color:var(--muted)">${esc(t('repairHelp'))}</p>`;
+    }
+    if (ev.done) h += `<div class="note good"><b>✓ ${t('solved')}</b></div>`;
+    h += st.hintShown[task.id] ? `<div class="note"><b>${t('hint')}:</b> ${esc(tr(task.hint))}</div>` : `<div class="row"><button class="btn small" id="showHint">${t('hint')}</button><button class="btn small" id="resetTask">${t('reset')}</button></div>`;
+    h += st.selected ? inspector(st.selected, true) : `<p style="font-size:14px;color:var(--muted)">${esc(t('clickPart'))}</p>`;
+    $('side').innerHTML = h;
+  }
+
+  // ---------- trigger + scope ----------
+  function probeNode(d) {
+    if (st.mode === 'test') return st.probe;
+    return d.reach === 'none' ? 'none' : d.reach;
+  }
+  function trigger() {
+    if (st.mode === 'rack') { rackHit(audio() ? ac.currentTime + 0.01 : 0, true); return; }
+    if (st.mode === 'school') return;
+    const d = C.analyze(curBoard());
+    const node = probeNode(d);
+    const btn = $('trigBtn'); btn.classList.add('hit'); setTimeout(() => btn.classList.remove('hit'), 140);
+    if (node === 'none') { drawScope(null); setMeasure(''); toast(t('probeNone')); return; }
+    const wave = S.renderHit(d, node);
+    play(wave);
+    drawScope(wave, scopeSpan(d, node));
+    setMeasure(measureText(d, node, wave));
+  }
+  function scopeSpan(d, node) { return node === 'trig' ? Math.min(0.06, Math.max(0.005, d.pulseTau * 8)) : Math.min(1.2, Math.max(0.15, d.tau * 3.5)); }
+  function measureText(d, node, wave) {
+    if (S.peak(wave) < 1e-4) return '<b>0 V</b>';
+    if (node === 'trig') return `<b>${(d.pulseTau * 1000).toFixed(d.pulseTau < 0.001 ? 2 : 1)} ms</b> spike`;
+    return `<b>${Math.round(d.f0)} Hz</b> · ${S.decayTime(wave, 48000).toFixed(2)} s`;
+  }
+  function setMeasure(h) { $('measure').innerHTML = h; }
+  function updateProbeLabel() {
+    if (st.mode === 'rack' || st.mode === 'school') { $('probeLabel').innerHTML = `${t('scopeTitle')}`; return; }
+    const d = C.analyze(curBoard());
+    const node = probeNode(d);
+    const name = node === 'none' ? t('probeNone') : node === 'jack' ? t('probeJack') : node === 'trig' ? 'TP1' : node === 'res' ? 'TP2' : 'TP3';
+    $('probeLabel').innerHTML = node === 'none' ? `${t('probe')}: ${esc(name)}` : `${t('probeAt')} <b>${esc(name)}</b>`;
+  }
+  function drawScope(wave, seconds) {
+    const cv = $('scope'), g = cv.getContext('2d');
+    const w = cv.width, h = cv.height;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#0a0d0b'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(120, 160, 130, .13)'; g.lineWidth = 1;
+    for (let x = 0; x <= 10; x++) { g.beginPath(); g.moveTo(x * w / 10, 0); g.lineTo(x * w / 10, h); g.stroke(); }
+    for (let y = 0; y <= 4; y++) { g.beginPath(); g.moveTo(0, y * h / 4); g.lineTo(w, y * h / 4); g.stroke(); }
+    g.strokeStyle = 'rgba(120, 160, 130, .3)'; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+    if (!wave) return;
+    const n = Math.min(wave.length, Math.round(48000 * seconds));
+    g.save();
+    g.shadowColor = 'rgba(242, 169, 59, .8)'; g.shadowBlur = 8;
+    g.strokeStyle = '#f6b44c'; g.lineWidth = 2; g.beginPath();
+    for (let x = 0; x < w; x++) {
+      const i = Math.floor(x / w * n);
+      let mn = 1, mx = -1;
+      const i2 = Math.max(i + 1, Math.floor((x + 1) / w * n));
+      for (let k = i; k < i2; k++) { mn = Math.min(mn, wave[k]); mx = Math.max(mx, wave[k]); }
+      const y1 = h / 2 - mx * h * 0.45, y2 = h / 2 - mn * h * 0.45;
+      if (x === 0) g.moveTo(x, y1); g.lineTo(x, y1); g.lineTo(x, y2);
+    }
+    g.stroke(); g.restore();
+    g.fillStyle = 'rgba(200, 220, 205, .6)'; g.font = '600 18px IBM Plex Mono, monospace';
+    g.fillText((seconds * 100 < 10 ? (seconds * 100).toFixed(1) + ' ms' : Math.round(seconds * 100) + ' ms') + ' / div', 10, h - 10);
+  }
+
+  // ---------- SCHOOL ----------
+  function renderSchool() {
+    const s = st.school;
+    if (!st.q) { st.q = SC.pick(s); st.qAnswered = null; }
+    const q = st.q, lv = SC.level(s);
+    let h = `<div class="qcard"><div class="qtop"><span>${t('level')} ${lv} · ${esc(tr(SC.RANKS[lv - 1]))}</span><span class="lvlbar">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</span></div>`;
+    h += `<div class="qtext">${esc(tr(q.q))}</div>`;
+    if (q.type === 'bands') h += `<div class="qpic">${A.icon('res', String(q.value), { noDefs: true })}</div>`;
+    let answers = q.a;
+    if (q.type === 'listen') {
+      h += `<div class="listen"><button class="btn" data-listen="A">${t('listenA')}</button><button class="btn" data-listen="B">${t('listenB')}</button></div>`;
+      answers = [{ en: 'Kick A', de: 'Kick A' }, { en: 'Kick B', de: 'Kick B' }];
+    }
+    h += `<div class="answers">${answers.map((a, i) => {
+      let cls = '';
+      if (st.qAnswered != null) { if (i === q.ok) cls = 'right'; else if (i === st.qAnswered) cls = 'wrongpick'; }
+      return `<button data-ans="${i}" class="${cls}" ${st.qAnswered != null ? 'disabled' : ''}><span style="font-family:var(--mono);color:var(--muted);margin-right:8px">${i + 1}</span>${esc(tr(a))}</button>`;
+    }).join('')}</div>`;
+    if (st.qAnswered != null) {
+      const right = st.qAnswered === q.ok;
+      h += `<div class="note ${right ? 'good' : 'bad'} why"><b>${right ? t('correct') : t('wrong')}</b> ${esc(tr(q.why))}</div><div class="row"><button class="btn primary" id="nextQ">${t('nextQ')} →</button></div>`;
+    }
+    $('schoolStage').innerHTML = h + '</div>';
+    const pct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
+    $('side').innerHTML = `<h2>${t('school')}</h2><h3>${esc(tr(SC.RANKS[lv - 1]))}</h3><div class="stats"><div><b>${lv}</b><span>${t('level').toUpperCase()}</span></div><div><b>${s.streak}</b><span>${t('streak').toUpperCase()}</span></div><div><b>${s.answered}</b><span>${t('answered').toUpperCase()}</span></div><div><b>${pct}%</b><span>${t('right').toUpperCase()}</span></div></div><p>${esc(t('schoolIntro'))}</p><div class="row"><button class="btn small" id="resetSchool">${t('resetSchool')}</button></div>`;
+  }
+  function listenBoard(m) { const b = C.fullBoard(); for (const r in m.parts || {}) b.parts[r].value = m.parts[r]; Object.assign(b.pots, m.pots || {}); return b; }
+  function answerQ(i) {
+    if (st.qAnswered != null || !st.q) return;
+    st.qAnswered = i;
+    SC.answer(st.school, st.q, i === st.q.ok);
+    save('school', st.school);
+    renderSchool();
+  }
+
+  // ---------- RACK ----------
+  const rk = { cur: -1, next: 0, timer: null, nextStep: 0, buf: null, bufKey: '', drag: null, knob: null };
+  function rackPots() { return st.build.done ? st.build.board.pots : st.rack.pots; }
+  function rackBoard() {
+    if (st.build.done) return st.build.board;
+    const b = C.fullBoard(); b.pots = st.rack.pots; return b;
+  }
+  const kickLocked = () => !st.build.done && !st.rack.borrowed;
+  function patched(a, b) { return st.rack.cables.some(c => (c.a === a && c.b === b) || (c.a === b && c.b === a)); }
+  function rackState(dragInfo) {
+    return { pots: rackPots(), bpm: st.rack.bpm, vol: st.rack.vol, steps: st.rack.steps, cur: rk.cur, run: !!rk.timer, cables: st.rack.cables, locked: kickLocked(), kickLed: false };
+  }
+  function renderRack() { $('rack').innerHTML = R.scene(rackState(), rk.drag); }
+  function renderRackSide() {
+    const ok1 = patched('step.trig', 'kick.trig'), ok2 = patched('kick.out', 'mon.in');
+    let h = `<h2>${t('rack')}</h2><h3>KICK · ${st.build.done ? 'D1Y' : st.rack.borrowed ? 'factory' : '—'}</h3><p>${esc(t('rackHint'))}</p>`;
+    h += `<div class="note ${ok1 ? 'good' : ''}">${ok1 ? '✓' : '○'} STEP TRIG OUT → KICK TRIG</div><div class="note ${ok2 ? 'good' : ''}">${ok2 ? '✓' : '○'} KICK OUT → MONITOR IN</div>`;
+    if (ok1 && ok2 && !rk.timer) h += `<p class="ok">${esc(t('patched'))}</p>`;
+    if (kickLocked()) h += `<div class="note bad">${esc(t('rackLocked'))}</div><div class="row"><button class="btn" id="borrow">${t('borrow')}</button><button class="btn primary" data-go="build">${t('build')} →</button></div>`;
+    h += `<p style="font-size:13px;color:var(--muted)">${esc(t('cableHint'))}</p>`;
+    $('side').innerHTML = h;
+  }
+  function kickBuffer() {
+    const b = rackBoard();
+    const key = JSON.stringify(b);
+    if (key !== rk.bufKey || !rk.buf) { rk.bufKey = key; rk.wave = S.renderHit(C.analyze(b), 'jack'); rk.buf = toBuffer(rk.wave); }
+    return rk.buf;
+  }
+  function rackHit(when, manual) {
+    if (kickLocked() || !audio()) return;
+    const trigOk = manual || patched('step.trig', 'kick.trig');
+    if (!trigOk) return;
+    const delay = Math.max(0, (when - ac.currentTime) * 1000);
+    setTimeout(() => {
+      const el = document.getElementById('kickLed'); R.setLed(el, true); setTimeout(() => R.setLed(el, false), 90);
+      if (patched('kick.out', 'mon.in')) { drawScope(rk.wave, scopeSpan(C.analyze(rackBoard()), 'jack')); setMeasure(`<b>${Math.round(C.analyze(rackBoard()).f0)} Hz</b>`); }
+    }, delay);
+    if (patched('kick.out', 'mon.in')) play(kickBuffer(), when, st.rack.vol);
+  }
+  function rackRun(on) {
+    if (on && !rk.timer) {
+      if (!audio()) return;
+      rk.next = ac.currentTime + 0.06; rk.nextStep = 0;
+      rk.timer = setInterval(rackTick, 25);
+    } else if (!on && rk.timer) {
+      clearInterval(rk.timer); rk.timer = null;
+      for (let i = 0; i < 16; i++) R.setLed(document.getElementById('sled' + i), false);
+      rk.cur = -1;
+    }
+    renderRack(); renderRackSide();
+  }
+  function rackTick() {
+    const spb = 60 / st.rack.bpm / 4;
+    while (rk.next < ac.currentTime + 0.12) {
+      const i = rk.nextStep, when = rk.next;
+      if (st.rack.steps[i]) rackHit(when, false);
+      setTimeout(() => {
+        R.setLed(document.getElementById('sled' + rk.cur), false);
+        rk.cur = i; R.setLed(document.getElementById('sled' + i), true);
+      }, Math.max(0, (when - ac.currentTime) * 1000));
+      rk.next += spb; rk.nextStep = (i + 1) % 16;
+    }
+  }
+  function jackAt(e) { const el = document.elementFromPoint(e.clientX, e.clientY); const j = el && el.closest && el.closest('#rack [data-jack], #rack [data-plug]'); return j ? (j.dataset.jack || j.dataset.plug) : null; }
+  function rackDown(e) {
+    const svg = $('rack');
+    const kn = e.target.closest('[data-knob]');
+    if (kn) {
+      const id = kn.dataset.knob;
+      if ((id.startsWith('RV')) && kickLocked()) return;
+      rk.knob = { id, y: e.clientY, v: knobVal(id), el: kn.querySelector('.krot') };
+      svg.setPointerCapture(e.pointerId); return;
+    }
+    const sb = e.target.closest('[data-step]');
+    if (sb) { const i = +sb.dataset.step; st.rack.steps[i] = !st.rack.steps[i]; saveRack(); renderRack(); return; }
+    if (e.target.closest('[data-run]')) { rackRun(!rk.timer); return; }
+    const plug = e.target.closest('[data-plug]'), jk = e.target.closest('[data-jack]');
+    const id = plug ? plug.dataset.plug : jk ? jk.dataset.jack : null;
+    if (!id) return;
+    if (kickLocked() && id.startsWith('kick')) return;
+    let from = id;
+    const existing = st.rack.cables.findIndex(c => c.a === id || c.b === id);
+    if (existing >= 0) { const c = st.rack.cables.splice(existing, 1)[0]; from = c.a === id ? c.b : c.a; saveRack(); }
+    const j = R.JACKS.find(x => x.id === from);
+    const p = svgPoint(svg, e);
+    rk.drag = { from: { x: j.x, y: j.y, id: from }, to: { x: p.x, y: p.y }, start: id, moved: false, removed: existing >= 0 };
+    svg.setPointerCapture(e.pointerId);
+    renderRack(); renderRackSide();
+  }
+  function knobVal(id) { return id === 'bpm' ? (st.rack.bpm - 60) / 120 : id === 'vol' ? st.rack.vol : rackPots()[id]; }
+  function setKnob(id, v) {
+    if (id === 'bpm') st.rack.bpm = Math.round(60 + v * 120);
+    else if (id === 'vol') st.rack.vol = v;
+    else rackPots()[id] = v;
+  }
+  function rackMove(e) {
+    if (rk.knob) {
+      const v = Math.max(0, Math.min(1, rk.knob.v + (rk.knob.y - e.clientY) / 180));
+      setKnob(rk.knob.id, v);
+      const k = R.KNOBS.find(x => x.id === rk.knob.id);
+      if (rk.knob.el) rk.knob.el.setAttribute('transform', R.knobTransform(k, v));
+      if (rk.knob.id === 'bpm') { const tx = $('rack').querySelector('text[x="72"][y="256"]'); if (tx) tx.textContent = st.rack.bpm; }
+      return;
+    }
+    if (!rk.drag) return;
+    const p = svgPoint($('rack'), e);
+    rk.drag.to = { x: p.x, y: p.y }; rk.drag.moved = true;
+    renderRack();
+  }
+  function rackUp(e) {
+    if (rk.knob) { rk.knob = null; saveRack(); if (st.build.done) saveBuild(); renderRack(); return; }
+    if (!rk.drag) return;
+    const dr = rk.drag; rk.drag = null;
+    const target = jackAt(e);
+    if (target && target !== dr.from.id && !(kickLocked() && target.startsWith('kick'))) {
+      const a = R.JACKS.find(j => j.id === dr.from.id), b = R.JACKS.find(j => j.id === target);
+      if (a && b && a.dir !== b.dir) {
+        const out = a.dir === 'out' ? a.id : b.id, inn = a.dir === 'in' ? a.id : b.id;
+        st.rack.cables = st.rack.cables.filter(c => c.a !== inn && c.b !== inn && c.a !== out && c.b !== out);
+        st.rack.cables.push({ a: out, b: inn, col: (st.rack.colN = ((st.rack.colN || 0) + 1)) });
+      } else toast(i18n.getLang() === 'de' ? 'Ausgang mit Eingang verbinden.' : 'Connect an output to an input.');
+    }
+    saveRack(); renderRack(); renderRackSide();
+  }
+
+  // ---------- events ----------
+  function setMode(m) {
+    st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null;
+    if (m !== 'rack' && rk.timer) rackRun(false);
+    render();
+    if (m === 'build' || m === 'test') drawScope(null);
+  }
+  document.addEventListener('click', e => {
+    const el = e.target;
+    if (el.closest('#tabs button')) { setMode(el.closest('#tabs button').dataset.mode); return; }
+    const go = el.closest('[data-go]'); if (go) { setMode(go.dataset.go); return; }
+    if (el.id === 'langBtn') { i18n.setLang(i18n.getLang() === 'de' ? 'en' : 'de'); render(); return; }
+    if (el.id === 'helpBtn') { $('modalBody').innerHTML = `<h3>D1Y</h3><p>${esc(t('helpText'))}</p>`; $('modalClose').textContent = t('close'); $('modal').hidden = false; return; }
+    if (el.id === 'modalClose' || el.id === 'modal') { $('modal').hidden = true; return; }
+    if (el.closest('#trigBtn')) { trigger(); return; }
+    // build
+    const dot = el.closest('.dots button');
+    if (dot) { const n = +dot.dataset.step; viewStep = n === st.build.step && !st.build.done ? null : n; if (st.build.done && n === C.STEPS) viewStep = null; renderBuildSide(); return; }
+    if (el.id === 'nextStep') { st.build.step = Math.min(C.STEPS, st.build.step + 1); viewStep = null; saveBuild(); renderBoard(); renderBuildSide(); updateProbeLabel(); return; }
+    if (el.id === 'backCur') { viewStep = null; renderBuildSide(); return; }
+    if (el.id === 'goRack') { setMode('rack'); return; }
+    if (el.id === 'restart') { if (confirmRestart()) { st.build = { board: C.emptyBoard(), step: 1, done: false }; st.selected = null; saveBuild(); render(); } return; }
+    if (inspectorEvents(e)) return;
+    // test
+    const tk = el.closest('[data-task]'); if (tk) { selectTask(tk.dataset.task); drawScope(null); setMeasure(''); return; }
+    if (el.id === 'showHint') { st.hintShown[st.task] = true; renderTestSide(); return; }
+    if (el.id === 'resetTask') { st.taskBoards[st.task] = T.startBoard(T.TASKS.find(k => k.id === st.task)); st.selected = null; afterTestChange(); return; }
+    if (el.id === 'playTarget' || el.id === 'playMine') {
+      const task = T.TASKS.find(k => k.id === st.task);
+      const b = el.id === 'playTarget' ? T.targetBoard(task) : curBoard();
+      const d = C.analyze(b); const w = S.renderHit(d, 'jack'); play(w); drawScope(w, scopeSpan(d, 'jack')); setMeasure(measureText(d, 'jack', w));
+      return;
+    }
+    // school
+    const ls = el.closest('[data-listen]');
+    if (ls && st.q) { const d = C.analyze(listenBoard(st.q[ls.dataset.listen])); play(S.renderHit(d, 'jack')); return; }
+    const an = el.closest('[data-ans]'); if (an && !an.disabled) { answerQ(+an.dataset.ans); return; }
+    if (el.id === 'nextQ') { st.q = null; renderSchool(); return; }
+    if (el.id === 'resetSchool') { st.school = SC.newState(); st.q = null; save('school', st.school); renderSchool(); return; }
+    // rack
+    if (el.id === 'borrow') { st.rack.borrowed = true; saveRack(); renderRack(); renderRackSide(); return; }
+  });
+  function confirmRestart() { try { return window.confirm(t('restartQ')); } catch (e) { return true; } }
+  document.addEventListener('change', e => {
+    if (e.target.id === 'valSel' && st.selected) { curBoard().parts[st.selected].value = e.target.value; changed(); trigger(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.target.matches && e.target.matches('input, select, textarea')) return;
+    if (e.code === 'Space') { e.preventDefault(); if (st.mode === 'rack') rackRun(!rk.timer); else trigger(); }
+    if (st.mode === 'school' && /^[1-4]$/.test(e.key)) answerQ(+e.key - 1);
+    if (st.mode === 'school' && e.key === 'Enter' && st.qAnswered != null) { st.q = null; renderSchool(); }
+    if (e.key === 'Escape') { $('modal').hidden = true; if (st.selected) { st.selected = null; render(); } }
+  });
+  const board = $('board');
+  board.addEventListener('pointerdown', boardDown);
+  board.addEventListener('pointermove', boardMove);
+  board.addEventListener('pointerup', boardUp);
+  board.addEventListener('pointercancel', () => { potDrag = null; });
+  $('side').addEventListener('pointerdown', trayDown);
+  $('side').addEventListener('pointermove', trayMove);
+  $('side').addEventListener('pointerup', trayUp);
+  const rack = $('rack');
+  rack.addEventListener('pointerdown', rackDown);
+  rack.addEventListener('pointermove', rackMove);
+  rack.addEventListener('pointerup', rackUp);
+  rack.addEventListener('pointercancel', () => { rk.drag = null; rk.knob = null; renderRack(); });
+
+  // ---------- start ----------
+  $('gdefs').innerHTML = A.defs();
+  render();
+  drawScope(null);
+  window.D1Y.app = { st, render, setMode, trigger }; // handy for testing
+})();
+
+</script>
+</body>
+</html>

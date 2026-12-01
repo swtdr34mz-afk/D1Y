@@ -1,0 +1,63 @@
+// D1Y – UI texts (English default, German switch).
+(function (root) {
+  'use strict';
+  const T = {
+    tagline: ['DIY SYNTH WORKBENCH', 'DIY-SYNTH-WERKBANK'],
+    build: ['BUILD', 'BAUEN'], test: ['TEST', 'TEST'], school: ['SCHOOL', 'SCHULE'], rack: ['RACK', 'RACK'],
+    kits: ['Kits', 'Kits'], soon: ['soon', 'bald'],
+    step: ['Step', 'Schritt'], of: ['of', 'von'],
+    partsToPlace: ['Parts for this step', 'Bauteile für diesen Schritt'],
+    placeHint: ['Click a glowing footprint on the board – or drag a part onto it.', 'Klick auf einen leuchtenden Platz auf der Platine – oder zieh ein Bauteil darauf.'],
+    next: ['Next step', 'Nächster Schritt'], back: ['Back', 'Zurück'],
+    stepDone: ['Step done', 'Schritt geschafft'],
+    allDone: ['Module finished!', 'Modul fertig!'],
+    toRack: ['Open the RACK', 'Ab ins RACK'],
+    restart: ['Start over', 'Neu anfangen'],
+    restartQ: ['Desolder everything and start the KICK again?', 'Alles auslöten und die KICK neu anfangen?'],
+    trig: ['TRIG', 'TRIG'], trigHint: ['Space bar', 'Leertaste'],
+    probe: ['Probe', 'Tastkopf'], probeAt: ['Probe at', 'Tastkopf an'],
+    probeNone: ['nothing to hear yet', 'noch nichts zu hören'],
+    probeJack: ['OUT jack', 'OUT-Buchse'],
+    scopeTitle: ['Scope', 'Oszilloskop'],
+    notYet: ['Not yet – that part belongs to step', 'Noch nicht – das Bauteil gehört zu Schritt'],
+    wrongSpot: ['That part does not fit here.', 'Das Bauteil passt hier nicht hin.'],
+    tip: ['Tip', 'Tipp'],
+    value: ['Value', 'Wert'], flip: ['Turn round', 'Umdrehen'], remove: ['Desolder', 'Auslöten'], place: ['Solder in', 'Einlöten'],
+    orientationOk: ['Orientation: correct', 'Richtung: richtig'], orientationBad: ['Orientation: reversed!', 'Richtung: falsch herum!'],
+    noPart: ['Empty footprint', 'Leerer Platz'],
+    clickPart: ['Click a part on the board to look at it, swap its value or turn it round.', 'Klick auf ein Bauteil, um es anzusehen, den Wert zu tauschen oder es umzudrehen.'],
+    experiment: ['Experiment', 'Experimentieren'],
+    // test mode
+    tasks: ['Tasks', 'Aufgaben'], targets: ['Sound targets', 'Klangziele'], repairs: ['Repair jobs', 'Reparaturen'],
+    playTarget: ['▶ Target', '▶ Ziel'], playMine: ['▶ Yours', '▶ Deins'],
+    match: ['Match', 'Treffer'], solved: ['Solved!', 'Gelöst!'], hint: ['Hint', 'Tipp'], reset: ['Reset task', 'Aufgabe zurücksetzen'],
+    repairHelp: ['Click the test points TP1–TP3 to move the probe, then TRIG. Fix the faulty part with the inspector.', 'Klick auf die Testpunkte TP1–TP3, um den Tastkopf umzusetzen, dann TRIG. Reparier das kaputte Bauteil im Inspektor.'],
+    pickTask: ['Pick a task.', 'Wähl eine Aufgabe.'],
+    pitch: ['Pitch', 'Tonhöhe'], decay: ['Decay', 'Ausklang'], punch: ['Punch', 'Punch'], drive: ['Drive', 'Drive'],
+    // school
+    level: ['Level', 'Stufe'], streak: ['Streak', 'Serie'], answered: ['Answered', 'Beantwortet'], right: ['Right', 'Richtig'],
+    correct: ['Correct!', 'Richtig!'], wrong: ['Not quite.', 'Nicht ganz.'], nextQ: ['Next question', 'Nächste Frage'],
+    listenA: ['▶ Kick A', '▶ Kick A'], listenB: ['▶ Kick B', '▶ Kick B'],
+    schoolIntro: ['Questions adapt to you: right answers make them trickier, wrong ones come with an explanation and an easier one next.', 'Die Fragen passen sich an: Richtige Antworten machen sie kniffliger, falsche bekommen eine Erklärung und danach eine leichtere.'],
+    resetSchool: ['Reset level', 'Stufe zurücksetzen'],
+    // rack
+    rackHint: ['No pre-wiring – patch it yourself: STEP TRIG OUT → KICK TRIG, KICK OUT → MONITOR IN. Then RUN.', 'Nichts ist vorverkabelt – patch selbst: STEP TRIG OUT → KICK TRIG, KICK OUT → MONITOR IN. Dann RUN.'],
+    rackLocked: ['Build the KICK first (BUILD tab) – or borrow a factory-built one.', 'Bau zuerst die KICK (Tab BAUEN) – oder leih dir eine fertige.'],
+    borrow: ['Borrow a built one', 'Fertige ausleihen'],
+    run: ['RUN', 'RUN'], stop: ['STOP', 'STOP'], bpm: ['BPM', 'BPM'],
+    patched: ['Patched – press RUN.', 'Verkabelt – drück RUN.'],
+    cableHint: ['Drag from jack to jack. Click a plug to pull it.', 'Von Buchse zu Buchse ziehen. Klick auf einen Stecker zieht ihn raus.'],
+    help: ['Help', 'Hilfe'],
+    helpText: ['D1Y teaches you how synth circuits work by building them. BUILD walks you through every part. TEST gives you sound targets and broken boards to repair. SCHOOL asks questions that adapt to what you know. RACK is where your finished modules get patched and played. Your progress is saved in this browser.',
+      'D1Y bringt dir bei, wie Synth-Schaltungen funktionieren – indem du sie baust. BAUEN führt dich durch jedes Bauteil. TEST gibt dir Klangziele und kaputte Platinen zum Reparieren. SCHULE stellt Fragen, die sich deinem Wissen anpassen. Im RACK werden deine fertigen Module verkabelt und gespielt. Dein Fortschritt wird in diesem Browser gespeichert.'],
+    close: ['Close', 'Schließen'],
+    footer: ['Part of SWTD AUDIO · Inspired by DIY learning kits like the Erica Synths EDU series. Not affiliated.', 'Teil von SWTD AUDIO · Inspiriert von DIY-Lernkits wie der Erica Synths EDU-Reihe. Keine Verbindung zum Hersteller.'],
+  };
+  let lang = 'en';
+  try { const s = localStorage.getItem('d1y.lang'); if (s === 'de' || s === 'en') lang = s; else if ((navigator.language || '').startsWith('de')) lang = 'de'; } catch (e) { /* storage blocked */ }
+  function t(k) { const v = T[k]; return v ? v[lang === 'de' ? 1 : 0] : k; }
+  function tr(o) { return o ? (o[lang] || o.en) : ''; }
+  function setLang(l) { lang = l; try { localStorage.setItem('d1y.lang', l); } catch (e) { /* ignore */ } }
+  function getLang() { return lang; }
+  root.D1Y = Object.assign(root.D1Y || {}, { i18n: { t, tr, setLang, getLang } });
+})(typeof window !== 'undefined' ? window : globalThis);
