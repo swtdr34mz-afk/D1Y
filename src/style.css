@@ -248,3 +248,30 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 #rack .learnRing { animation: learnPulse 1.4s ease-in-out infinite; }
 @keyframes learnPulse { 50% { stroke-opacity: .25; } }
 @media (max-width: 720px) { .mnotes { grid-template-columns: 1fr; } .mgrid { grid-template-columns: 90px 1fr; } }
+/* underground bench */
+.sanity { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 6px 0 12px; background: #101215; }
+.sanity.ok { border-color: #2f4a26; }
+.sanity.odd { border-color: #5a4a1f; background: #17140c; }
+.sanity.danger { border-color: #7a2a20; background: #1d0f0c; animation: dangerGlow 1.6s ease-in-out infinite; }
+@keyframes dangerGlow { 50% { box-shadow: 0 0 0 3px #c4261d33; } }
+.sanity .sh { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.sanity .sh b { color: var(--ink); }
+.w { font-size: 13px; margin: 6px 0; line-height: 1.35; color: var(--muted); }
+.w.odd { color: #e8c547; } .w.danger { color: #ff8a6e; }
+.w i { color: var(--muted); font-style: normal; font-family: var(--mono); font-size: 12px; }
+.ugtools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0; }
+.ugtools.two { grid-template-columns: 1fr 1fr; }
+.ugt { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #101215; border: 1px solid var(--line); border-radius: 8px; padding: 6px 2px; color: var(--muted); cursor: pointer; font-size: 11px; line-height: 1.15; text-align: center; }
+.ugtools.two .ugt { flex-direction: row; justify-content: center; gap: 8px; font-size: 13px; }
+.ugt:hover { border-color: #4a525b; color: var(--ink); }
+.ugt.on { border-color: #c48bff; color: var(--ink); background: #1b1424; }
+.hint { font-size: 13px; color: var(--muted); margin: 4px 0; }
+.hint.amber { color: var(--amber); }
+.slider.volt b { font-family: var(--mono); color: var(--ink); margin-left: 6px; }
+.slider.volt b.odd { color: #e8c547; } .slider.volt b.bad { color: #ff6b5e; }
+.ugsel { border-color: #6a4a8c; }
+.ugval input { flex: 1; background: #101215; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-family: var(--mono); font-size: 14px; min-width: 0; }
+.ugmul { gap: 4px; flex-wrap: wrap; }
+.note.oddn { border-left-color: #e8c547; }
+.note small { color: var(--muted); font-family: var(--mono); }
+#board.tool { cursor: crosshair; }

@@ -165,10 +165,43 @@
       }
     },
     swell(a) { a.reverse(); const f = Math.min(a.length, 400); for (let i = 0; i < f; i++) a[i] *= i / f; },
+    // bends to ground / to +12 V / across the rails
+    mute(a) { for (let i = 0; i < a.length; i++) a[i] *= 0.02; },
+    dull(a, sr, amt) { const c = Math.exp(-2 * Math.PI * (2600 - 2200 * amt) / sr); let lp = 0; for (let i = 0; i < a.length; i++) { lp = (1 - c) * a[i] + c * lp; a[i] = lp * (1 - 0.45 * amt); } },
+    muffle(a, sr, amt) { const c = Math.exp(-2 * Math.PI * (500 - 380 * amt) / sr); let l1 = 0, l2 = 0; for (let i = 0; i < a.length; i++) { l1 = (1 - c) * a[i] + c * l1; l2 = (1 - c) * l1 + c * l2; a[i] = l2 * 1.6; } },
+    rectify(a, sr, amt) { for (let i = 0; i < a.length; i++) { const x = a[i]; a[i] = (x > 0 ? x : x * (1 - amt) * 0.2) * 1.5; } let m = 0; for (const v of a) m += v; m /= a.length || 1; for (let i = 0; i < a.length; i++) a[i] -= m; },
+    slam(a) { for (let i = 0; i < a.length; i++) { const x = a[i] * 9 + 0.35; a[i] = x > 0.8 ? 0.8 : x < -0.8 ? -0.8 : x; } },
+    bias(a, sr, amt) { const off = 0.25 + 0.5 * amt; for (let i = 0; i < a.length; i++) a[i] = Math.tanh((a[i] + off) * (2 + 3 * amt)) - Math.tanh(off * (2 + 3 * amt)); },
+    thump(a, sr) { const L = Math.min(a.length, Math.round(sr * 0.09)); for (let i = 0; i < L; i++) a[i] += 0.8 * Math.exp(-i / (sr * 0.018)) * Math.sin(2 * Math.PI * 38 * i / sr); },
+    clipone(a, sr, amt) { const lim = 0.5 - 0.35 * amt; for (let i = 0; i < a.length; i++) if (a[i] > lim) a[i] = lim + (a[i] - lim) * 0.08; },
+    sag(a, sr, amt) { for (let i = 0; i < a.length; i++) { const t = i / sr; a[i] *= 1 - 0.35 * amt * (1 - Math.exp(-t / 0.08)); } },
+    clean() { /* handled in analyze: no more hum */ },
+    dead(a) { a.fill(0); },
   };
+  // the part between two points changes the flavour of a bend between signal points
+  function bendWith(b, a, sr, lamp) {
+    const fx = BENDS[b.fx]; if (!fx) return;
+    let amt = b.amount;
+    if (b.cls === 'sig') {
+      if (b.type === 'res') amt *= 0.5;
+      if (b.type === 'ldr') amt *= Math.max(0.05, lamp);
+      if (b.type === 'diode') { // only one half of the wave gets bent
+        const c = a.slice(); fx(c, sr, amt);
+        for (let i = 0; i < a.length; i++) if (a[i] > 0) a[i] = c[i];
+        return;
+      }
+      fx(a, sr, amt);
+      if (b.type === 'cap') BENDS.dull(a, sr, 0.5); // through a cap: the bend comes out darker
+      return;
+    }
+    if (b.type === 'ldr') amt *= Math.max(0.05, lamp);
+    fx(a, sr, amt);
+  }
   function applyBends(k, d, out, sr) {
     for (const m of d.mods || []) { const def = (k.MODS || []).find(x => x.id === m.id); if (def && def.post) def.post(out, d, sr, DSP, m.v); }
-    for (const b of d.bends || []) if (BENDS[b.fx]) BENDS[b.fx](out, sr, b.amount);
+    for (const b of d.bends || []) bendWith(b, out, sr, d.lamp == null ? 0.5 : d.lamp);
+    if (d.voltGain && d.voltGain !== 1) for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * d.voltGain * 1.1) / 1.1;
+    for (let i = 0; i < out.length; i++) if (!isFinite(out[i])) out[i] = 0; // a crazy part value must never break the audio
     if ((d.bends && d.bends.length) || (d.mods && d.mods.length)) { let p = 0; for (const v of out) p = Math.max(p, Math.abs(v)); if (p > 0.95) for (let i = 0; i < out.length; i++) out[i] *= 0.95 / p; }
   }
 
@@ -179,10 +212,11 @@
     opts = opts || {};
     const sr = opts.sampleRate || SR;
     if (!node || node === 'auto') node = d.reach === 'none' ? (k.TESTPOINTS[0] && k.TESTPOINTS[0].node) : d.reach;
-    if (node === 'jack' && !d.outJack) return new Float32Array(Math.round(sr * 0.3));
+    if (node === 'jack' && (!d.outJack || d.dead)) return new Float32Array(Math.round(sr * 0.3)); // a dead short: nothing at all
     const seed = opts.hitSeed == null ? 1234 : opts.hitSeed;
     const dd = opts.clean ? d : drift(d, seed);
     const out = k.render(dd, node, Object.assign({ sampleRate: sr }, opts), DSP);
+    for (let i = 0; i < out.length; i++) if (!isFinite(out[i])) out[i] = 0; else if (out[i] > 4) out[i] = 4; else if (out[i] < -4) out[i] = -4;
     if (node === 'jack') applyBends(k, dd, out, sr);
     if (d.hum && d.chip && node !== (k.TESTPOINTS[0] && k.TESTPOINTS[0].node)) hum(out, sr, opts.seed);
     if (!opts.clean) analogize(out, sr, seed, dd);

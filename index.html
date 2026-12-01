@@ -260,6 +260,33 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 #rack .learnRing { animation: learnPulse 1.4s ease-in-out infinite; }
 @keyframes learnPulse { 50% { stroke-opacity: .25; } }
 @media (max-width: 720px) { .mnotes { grid-template-columns: 1fr; } .mgrid { grid-template-columns: 90px 1fr; } }
+/* underground bench */
+.sanity { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 6px 0 12px; background: #101215; }
+.sanity.ok { border-color: #2f4a26; }
+.sanity.odd { border-color: #5a4a1f; background: #17140c; }
+.sanity.danger { border-color: #7a2a20; background: #1d0f0c; animation: dangerGlow 1.6s ease-in-out infinite; }
+@keyframes dangerGlow { 50% { box-shadow: 0 0 0 3px #c4261d33; } }
+.sanity .sh { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.sanity .sh b { color: var(--ink); }
+.w { font-size: 13px; margin: 6px 0; line-height: 1.35; color: var(--muted); }
+.w.odd { color: #e8c547; } .w.danger { color: #ff8a6e; }
+.w i { color: var(--muted); font-style: normal; font-family: var(--mono); font-size: 12px; }
+.ugtools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0; }
+.ugtools.two { grid-template-columns: 1fr 1fr; }
+.ugt { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #101215; border: 1px solid var(--line); border-radius: 8px; padding: 6px 2px; color: var(--muted); cursor: pointer; font-size: 11px; line-height: 1.15; text-align: center; }
+.ugtools.two .ugt { flex-direction: row; justify-content: center; gap: 8px; font-size: 13px; }
+.ugt:hover { border-color: #4a525b; color: var(--ink); }
+.ugt.on { border-color: #c48bff; color: var(--ink); background: #1b1424; }
+.hint { font-size: 13px; color: var(--muted); margin: 4px 0; }
+.hint.amber { color: var(--amber); }
+.slider.volt b { font-family: var(--mono); color: var(--ink); margin-left: 6px; }
+.slider.volt b.odd { color: #e8c547; } .slider.volt b.bad { color: #ff6b5e; }
+.ugsel { border-color: #6a4a8c; }
+.ugval input { flex: 1; background: #101215; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-family: var(--mono); font-size: 14px; min-width: 0; }
+.ugmul { gap: 4px; flex-wrap: wrap; }
+.note.oddn { border-left-color: #e8c547; }
+.note small { color: var(--muted); font-family: var(--mono); }
+#board.tool { cursor: crosshair; }
 
 </style>
 </head>
@@ -298,7 +325,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 </div>
 <input type="file" id="presetFile" accept=".json,application/json" hidden>
 <div class="modal" id="modal" hidden><div class="modalBox"><div id="modalBody"></div><button class="btn" id="modalClose"></button></div></div>
-<script>window.D1Y_VERSION = "0.5.0";</script>
+<script>window.D1Y_VERSION = "0.6.0";</script>
 <script>
 // D1Y – UI texts (English default, German switch).
 (function (root) {
@@ -306,11 +333,11 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   const T = {
     tagline: ['DIY SYNTH WORKBENCH', 'DIY-SYNTH-WERKBANK'],
     underground: ['UNDERGROUND', 'UNDERGROUND'],
-    ugIntro: ['No manual, no warranty. These are mods the DIY scene really does to circuits like this – plus five bend points nobody labelled. Solder in, wire up, break things. You can always pull it out again.', 'Kein Handbuch, keine Garantie. Das sind Mods, die die DIY-Szene wirklich an solchen Schaltungen macht – plus fünf Bend-Punkte, die niemand beschriftet hat. Einlöten, verdrahten, Sachen kaputt machen. Rauslöten geht immer.'],
+    ugIntro: ['No manual, no warranty. Mods the DIY scene really does, seven unlabelled bend points, a heat gun, freeze spray, a bench supply and any part value you like. The sanity check tells you when something makes no sense – or when it is about to smoke.', 'Kein Handbuch, keine Garantie. Mods, die die DIY-Szene wirklich macht, sieben unbeschriftete Bend-Punkte, Heißluftföhn, Kältespray, ein Labornetzteil und jeder Bauteilwert, den du willst. Der Sanity-Check sagt dir, wenn etwas keinen Sinn ergibt – oder gleich raucht.'],
     ugLocked: ['Finish building this kit first – then the underground opens.', 'Bau dieses Kit erst fertig – dann öffnet sich der Underground.'],
     mods: ['Mods', 'Mods'], install: ['Solder in', 'Einlöten'], uninstall: ['Pull out', 'Rauslöten'], amount: ['Trimmer', 'Trimmer'],
     bends: ['Bend points', 'Bend-Punkte'],
-    bendHelp: ['Drag a wire from one B point to another on the board. Click a wire to pull it. Every kit hides ten different effects.', 'Zieh auf der Platine einen Draht von einem B-Punkt zum anderen. Klick auf einen Draht, um ihn zu ziehen. Jedes Kit versteckt zehn verschiedene Effekte.'],
+    bendHelp: ['Pick what to solder in above, then drag from one B point to another. Click a wire to pull it. Nobody labelled the points – one of them is +12 V, one is ground.', 'Wähl oben aus, was du einlötest, und zieh dann von einem B-Punkt zum anderen. Klick auf einen Draht, um ihn zu ziehen. Niemand hat die Punkte beschriftet – einer ist +12 V, einer ist Masse.'],
     found: ['found', 'gefunden'], warning: ['Careful', 'Vorsicht'],
     modded: ['MODDED', 'GEMODDET'],
     presets: ['Presets', 'Presets'], presetName: ['Name', 'Name'], save: ['Save', 'Speichern'], load: ['Load', 'Laden'], del: ['Delete', 'Löschen'],
@@ -372,6 +399,20 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     helpText: ['D1Y teaches you how synth circuits work by building them. BUILD walks you through every part. TEST gives you sound targets and broken boards to repair. SCHOOL asks questions that adapt to what you know. RACK is where your finished modules get patched and played. Your progress is saved in this browser.',
       'D1Y bringt dir bei, wie Synth-Schaltungen funktionieren – indem du sie baust. BAUEN führt dich durch jedes Bauteil. TEST gibt dir Klangziele und kaputte Platinen zum Reparieren. SCHULE stellt Fragen, die sich deinem Wissen anpassen. Im RACK werden deine fertigen Module verkabelt und gespielt. Dein Fortschritt wird in diesem Browser gespeichert.'],
     close: ['Close', 'Schließen'],
+    sanity: ['Sanity check', 'Sanity-Check'], issues: ['issues', 'Punkte'], allSane: ['Nothing crazy yet. Go on – break something.', 'Noch nichts Verrücktes. Los – mach was kaputt.'],
+    hitsLeft: ['({n} hits left)', '(noch {n} Schläge)'],
+    ugTools: ['Your bench', 'Deine Werkbank'], ugToolsHelp: ['What you drag between two B points gets soldered in. Heat gun and freeze spray: pick one, then click a part.', 'Was du zwischen zwei B-Punkte ziehst, wird eingelötet. Föhn und Kältespray: auswählen und dann ein Bauteil anklicken.'],
+    heatGun: ['Heat gun', 'Heißluftföhn'], freeze: ['Freeze spray', 'Kältespray'],
+    heatHelp: ['Click parts to heat them up. Values drift while they are hot and slowly come back as they cool.', 'Klick Bauteile an, um sie zu erhitzen. Solange sie heiß sind, wandern die Werte und kommen beim Abkühlen langsam zurück.'],
+    freezeHelp: ['Click parts to freeze them – the classic trick to find a thermal fault. Values drift the other way.', 'Klick Bauteile an, um sie zu vereisen – der klassische Trick, um einen Wärmefehler zu finden. Die Werte wandern in die andere Richtung.'],
+    heated: ['heating up', 'wird heiß'], frozen: ['frozen', 'vereist'], driedOut: ['{r} got cooked and dried out – it lost most of its capacity. Replace it in the part panel.', '{r} wurde gegart und ist ausgetrocknet – die Kapazität ist größtenteils weg. Ersetz ihn im Bauteil-Fenster.'],
+    supply: ['Bench supply', 'Labornetzteil'], lamp: ['Lamp on the photocell', 'Lampe auf dem Fotowiderstand'],
+    surprise: ['Surprise me', 'Überrasch mich'], surprised: ['Random chaos – nothing that burns', 'Zufälliges Chaos – nichts, was abbrennt'], ugReset: ['Clean up', 'Aufräumen'],
+    isBurnt: ['Burnt. It does nothing any more.', 'Durchgebrannt. Er tut nichts mehr.'], replace: ['Replace with a new one', 'Durch einen neuen ersetzen'], replaced: ['{r} replaced', '{r} ersetzt'],
+    solderBack: ['Solder it back in', 'Wieder einlöten'], solderedBack: ['{r} is back', '{r} ist wieder drin'],
+    set: ['Set', 'Setzen'], stock: ['Stock:', 'Original:'], flipIt: ['Put it in backwards', 'Falsch herum einsetzen'], flipBack: ['Turn it the right way', 'Richtig herum drehen'], pullOut: ['Pull it out', 'Auslöten'],
+    badValue: ['That is not a value. Try 47k, 2.2u or 100n.', 'Das ist kein Wert. Probier 47k, 2,2u oder 100n.'], outOfWorld: ['That part does not exist on this planet.', 'Dieses Bauteil gibt es auf diesem Planeten nicht.'],
+    burntNow: ['{r} just burnt out. Click it to replace it.', '{r} ist gerade durchgebrannt. Klick ihn an, um ihn zu ersetzen.'],
     midiSetup: ['MIDI / CV setup', 'MIDI / CV einrichten'], midiEnable: ['Connect MIDI', 'MIDI verbinden'],
     midiNoSupport: ['This browser has no Web MIDI – use Chrome, Edge or Firefox.', 'Dieser Browser kann kein Web-MIDI – nimm Chrome, Edge oder Firefox.'],
     midiOff: ['Play the rack from a keyboard or pads, sync it to your DAW, send the patterns to hardware or trigger your Eurorack.', 'Spiel das Rack mit Keyboard oder Pads, synchronisiere es mit deiner DAW, schick die Pattern an Hardware oder triggere dein Eurorack.'],
@@ -502,9 +543,19 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   }
   function helpers(k, board) {
     const st = board.parts;
-    const placed = r => !!(st[r] && st[r].placed);
+    const ugs = board.ug || {}, burnt = ugs.burnt || {}, heat = ugs.heat || {}, dry = ugs.dry || {};
+    const placed = r => !!(st[r] && st[r].placed) && !burnt[r];
     const ok = r => placed(r) && !(k.BY_REF[r].pol && st[r].flipped);
-    const val = r => parseValue(st[r].value) * tolerance(board, k, r);
+    // heat gun / freeze spray drift a part's value; a cooked electrolytic stays dried out
+    const thermal = r => {
+      const h = heat[r] || 0, kind = k.BY_REF[r] && k.BY_REF[r].kind;
+      let m = 1;
+      if (h) m *= kind === 'res' ? 1 + 0.3 * h : kind === 'cer' ? 1 - 0.35 * h : kind === 'film' ? 1 + 0.08 * h : kind === 'elec' ? 1 + 0.25 * h : 1;
+      if (dry[r]) m *= 0.35;
+      return m;
+    };
+    const clampV = (r, v) => { const kind = k.BY_REF[r] && k.BY_REF[r].kind; if (!isFinite(v)) return v; return kind === 'res' || kind === 'pot' ? Math.min(1e8, Math.max(1, v)) : (kind === 'film' || kind === 'cer' || kind === 'elec') ? Math.min(1, Math.max(1e-12, v)) : v; };
+    const val = r => clampV(r, parseValue(st[r].value) * tolerance(board, k, r) * thermal(r));
     const valOr = (r, def) => placed(r) ? val(r) : def;
     const pot = r => {
       let v = Math.min(1, Math.max(0, board.pots[r] == null ? 0.5 : board.pots[r]));
@@ -518,19 +569,68 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function newSeed() { return Math.floor(Math.random() * 1e9); }
   // ---------- UNDERGROUND: mods and circuit bends ----------
   // board.mods = { modId: knob 0..1 }  (a mod is installed when its key exists)
-  // board.bends = [[a, b], …]  wires between bend points B1…B5
+  // board.bends = [[a, b, type], …]  something soldered between two of the seven bend points B1…B7
+  //   type: 'wire' | 'res' | 'cap' | 'diode' | 'ldr' (photocell, follows the lamp)
+  // Nobody labelled the points: five sit on signal nodes, one on +12 V, one on ground – different on every kit.
+  // board.ug = { volt, heat: {ref: -1…1}, burnt: {ref: true}, dry: {ref: true}, lamp }
   const BEND_FX = ['starve', 'ring', 'fold', 'stutter', 'scream', 'octdown', 'crush', 'short', 'warp', 'swell'];
-  const BEND_POINTS = 5;
-  function pairIndex(a, b) { const lo = Math.min(a, b), hi = Math.max(a, b); let i = 0; for (let x = 0; x < BEND_POINTS; x++) for (let y = x + 1; y < BEND_POINTS; y++) { if (x === lo && y === hi) return i; i++; } return -1; }
-  // every kit has its own secret map of which wire does what
-  function bendEffect(kitId, a, b) {
-    const order = BEND_FX.slice();
-    let s = h32('bends|' + kitId);
-    for (let i = order.length - 1; i > 0; i--) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; const j = s % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
-    const idx = pairIndex(a, b);
-    return { fx: order[idx], amount: 0.45 + (h32(kitId + 'amt' + idx) % 100) / 180, key: Math.min(a, b) + '-' + Math.max(a, b) };
+  const BEND_TYPES = ['wire', 'res', 'cap', 'diode', 'ldr'];
+  const BEND_POINTS = 7;
+  function shuffled(arr, seed) {
+    const o = arr.slice(); let s = h32(seed);
+    for (let i = o.length - 1; i > 0; i--) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; const j = s % (i + 1); [o[i], o[j]] = [o[j], o[i]]; }
+    return o;
   }
-  function isModded(board) { return !!(board && ((board.mods && Object.keys(board.mods).length) || (board.bends && board.bends.length))); }
+  function bendRoles(kitId) { return shuffled(['V', 'G', 's', 's', 's', 's', 's'], 'roles|' + kitId); }
+  // index of a pair among the five signal points (0…9)
+  function pairIndex(a, b, roles) {
+    const sig = (roles || ['s', 's', 's', 's', 's']).map((x, i) => x === 's' ? i : -1).filter(i => i >= 0);
+    const lo = Math.min(sig.indexOf(a), sig.indexOf(b)), hi = Math.max(sig.indexOf(a), sig.indexOf(b));
+    if (lo < 0) return -1;
+    let i = 0; for (let x = 0; x < sig.length; x++) for (let y = x + 1; y < sig.length; y++) { if (x === lo && y === hi) return i; i++; } return -1;
+  }
+  const L = (en, de) => ({ en, de });
+  const OK = null;
+  // what a part between two kinds of points does: [effect, sense, why]
+  const RAIL = {
+    G: {
+      wire: ['mute', 'odd', L('You shorted the signal straight to ground – nothing is left. Try a resistor or a capacitor here instead.', 'Du hast das Signal direkt auf Masse gelegt – da bleibt nichts übrig. Probier hier lieber einen Widerstand oder Kondensator.')],
+      res: ['dull', 'ok', OK], cap: ['muffle', 'ok', OK], diode: ['rectify', 'ok', OK], ldr: ['dull', 'ok', OK],
+    },
+    V: {
+      wire: ['slam', 'danger', L('+12 V straight into the signal: the op-amp is pinned to the rail. Brutal – on a real board this can kill the chip.', '+12 V direkt ins Signal: der OpAmp klebt an der Versorgung. Brutal – auf einer echten Platine kann das den Chip killen.')],
+      res: ['bias', 'ok', OK],
+      cap: ['thump', 'odd', L('A capacitor from +12 V only lets the switch-on click through: a thump on every hit, otherwise nothing.', 'Ein Kondensator von +12 V lässt nur den Einschalt-Knacks durch: ein Plopp bei jedem Schlag, sonst nichts.')],
+      diode: ['clipone', 'ok', OK], ldr: ['bias', 'ok', OK],
+    },
+    VG: {
+      wire: ['dead', 'danger', L('Dead short from +12 V to ground! In real life: hot traces, a dead regulator and that smell. Pull the wire now.', 'Kurzschluss von +12 V nach Masse! Im echten Leben: heiße Leiterbahnen, ein toter Spannungsregler und dieser Geruch. Zieh den Draht sofort.')],
+      res: ['sag', 'odd', L('A resistor across the power rails just burns current. The supply sags a little – that’s all.', 'Ein Widerstand quer über die Versorgung verheizt nur Strom. Die Spannung sackt etwas ab – mehr passiert nicht.')],
+      cap: ['clean', 'odd', L('That’s a decoupling capacitor – it only makes the supply cleaner. The hum gets a bit lower, the sound stays the same.', 'Das ist ein Abblockkondensator – er macht die Versorgung nur sauberer. Das Brummen wird etwas leiser, der Klang bleibt gleich.')],
+      diode: ['dead', 'danger', L('A diode forward across the rails is a short circuit with extra steps. Smoke incoming.', 'Eine Diode in Durchlassrichtung über die Versorgung ist ein Kurzschluss mit Umweg. Gleich raucht’s.')],
+      ldr: ['sag', 'odd', L('A photocell across the rails: shine the lamp on it and the supply sags. Pointless – but it works.', 'Ein Fotowiderstand über der Versorgung: Lampe drauf und die Spannung sackt ab. Sinnlos – aber es geht.')],
+    },
+  };
+  // every kit has its own secret map of which connection does what
+  function bendEffect(kitId, a, b, type) {
+    type = BEND_TYPES.includes(type) ? type : 'wire';
+    const roles = bendRoles(kitId), ra = roles[a], rb = roles[b];
+    const key = Math.min(a, b) + '-' + Math.max(a, b);
+    const base = { key, type, a, b };
+    if (ra === 's' && rb === 's') {
+      const idx = pairIndex(a, b, roles), order = shuffled(BEND_FX, 'bends|' + kitId);
+      const amount = 0.45 + (h32(kitId + 'amt' + idx) % 100) / 180;
+      return Object.assign(base, { fx: order[idx], amount, cls: 'sig', sense: 'ok', why: OK });
+    }
+    const cls = (ra === 's' || rb === 's') ? (ra === 's' ? rb : ra) : 'VG';
+    const [fx, sense, why] = RAIL[cls][type];
+    return Object.assign(base, { fx, amount: 0.7, cls, sense, why });
+  }
+  function isModded(board) {
+    if (!board) return false;
+    const u = board.ug || {};
+    return !!((board.mods && Object.keys(board.mods).length) || (board.bends && board.bends.length) || (u.volt != null && u.volt !== 12) || Object.keys(u.heat || {}).length || Object.keys(u.burnt || {}).length);
+  }
 
   function analyze(k, board) {
     const h = helpers(k, board);
@@ -538,7 +638,19 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     d.issues = d.issues || [];
     d.mods = [];
     if (board.mods && k.MODS) for (const m of k.MODS) if (board.mods[m.id] != null) { const v = Math.min(1, Math.max(0, +board.mods[m.id])); if (m.apply) m.apply(d, v, h); d.mods.push({ id: m.id, v }); }
-    d.bends = (board.bends || []).filter(p => Array.isArray(p) && p[0] !== p[1]).map(p => bendEffect(k.id, p[0], p[1]));
+    d.bends = (board.bends || []).filter(p => Array.isArray(p) && p[0] !== p[1] && p[0] < BEND_POINTS && p[1] < BEND_POINTS).map(p => bendEffect(k.id, p[0], p[1], p[2]));
+    // the rest of the underground: supply voltage, hot chips, shorts, a clean supply
+    const u = board.ug || {};
+    const volt = u.volt == null ? 12 : Math.min(18, Math.max(5, +u.volt));
+    d.volt = volt;
+    if (volt < 9) d.bends.push({ fx: 'starve', amount: Math.min(1, (9 - volt) / 3.5), type: 'volt', key: 'volt' });
+    if (volt < 6.5) d.bends.push({ fx: 'stutter', amount: 0.4, type: 'volt', key: 'volt2' });
+    d.voltGain = Math.min(1.25, Math.max(0.55, volt / 12));
+    const hotChip = Object.entries(u.heat || {}).some(([r, h]) => h > 0.6 && k.BY_REF[r] && k.BY_REF[r].kind.startsWith('dip'));
+    if (hotChip) d.bends.push({ fx: 'crush', amount: 0.6, type: 'heat', key: 'heat' });
+    if (d.bends.some(b => b.fx === 'clean')) d.hum = false;
+    d.dead = d.bends.some(b => b.fx === 'dead');
+    d.lamp = u.lamp == null ? 0.5 : +u.lamp;
     return d;
   }
   // common power / trigger block used by every kit (refs J3, C5, C6, R6, D4, J1, C1, R1)
@@ -574,7 +686,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     ]);
   }
 
-  const api = { BEND_FX, BEND_POINTS, bendEffect, pairIndex, isModded, newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
+  const api = { BEND_FX, BEND_TYPES, BEND_POINTS, bendEffect, bendRoles, pairIndex, isModded, newSeed, tolerance, basicParts, parseValue, fmtValue, register, kit, kits, KITS, ORDER, emptyBoard, fullBoard, boardUpToStep, modBoard, cloneBoard, stepDone, analyze, helpers, powerBlock, triggerBlock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.D1Y = Object.assign(root.D1Y || {}, { circuit: api });
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -748,10 +860,43 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       }
     },
     swell(a) { a.reverse(); const f = Math.min(a.length, 400); for (let i = 0; i < f; i++) a[i] *= i / f; },
+    // bends to ground / to +12 V / across the rails
+    mute(a) { for (let i = 0; i < a.length; i++) a[i] *= 0.02; },
+    dull(a, sr, amt) { const c = Math.exp(-2 * Math.PI * (2600 - 2200 * amt) / sr); let lp = 0; for (let i = 0; i < a.length; i++) { lp = (1 - c) * a[i] + c * lp; a[i] = lp * (1 - 0.45 * amt); } },
+    muffle(a, sr, amt) { const c = Math.exp(-2 * Math.PI * (500 - 380 * amt) / sr); let l1 = 0, l2 = 0; for (let i = 0; i < a.length; i++) { l1 = (1 - c) * a[i] + c * l1; l2 = (1 - c) * l1 + c * l2; a[i] = l2 * 1.6; } },
+    rectify(a, sr, amt) { for (let i = 0; i < a.length; i++) { const x = a[i]; a[i] = (x > 0 ? x : x * (1 - amt) * 0.2) * 1.5; } let m = 0; for (const v of a) m += v; m /= a.length || 1; for (let i = 0; i < a.length; i++) a[i] -= m; },
+    slam(a) { for (let i = 0; i < a.length; i++) { const x = a[i] * 9 + 0.35; a[i] = x > 0.8 ? 0.8 : x < -0.8 ? -0.8 : x; } },
+    bias(a, sr, amt) { const off = 0.25 + 0.5 * amt; for (let i = 0; i < a.length; i++) a[i] = Math.tanh((a[i] + off) * (2 + 3 * amt)) - Math.tanh(off * (2 + 3 * amt)); },
+    thump(a, sr) { const L = Math.min(a.length, Math.round(sr * 0.09)); for (let i = 0; i < L; i++) a[i] += 0.8 * Math.exp(-i / (sr * 0.018)) * Math.sin(2 * Math.PI * 38 * i / sr); },
+    clipone(a, sr, amt) { const lim = 0.5 - 0.35 * amt; for (let i = 0; i < a.length; i++) if (a[i] > lim) a[i] = lim + (a[i] - lim) * 0.08; },
+    sag(a, sr, amt) { for (let i = 0; i < a.length; i++) { const t = i / sr; a[i] *= 1 - 0.35 * amt * (1 - Math.exp(-t / 0.08)); } },
+    clean() { /* handled in analyze: no more hum */ },
+    dead(a) { a.fill(0); },
   };
+  // the part between two points changes the flavour of a bend between signal points
+  function bendWith(b, a, sr, lamp) {
+    const fx = BENDS[b.fx]; if (!fx) return;
+    let amt = b.amount;
+    if (b.cls === 'sig') {
+      if (b.type === 'res') amt *= 0.5;
+      if (b.type === 'ldr') amt *= Math.max(0.05, lamp);
+      if (b.type === 'diode') { // only one half of the wave gets bent
+        const c = a.slice(); fx(c, sr, amt);
+        for (let i = 0; i < a.length; i++) if (a[i] > 0) a[i] = c[i];
+        return;
+      }
+      fx(a, sr, amt);
+      if (b.type === 'cap') BENDS.dull(a, sr, 0.5); // through a cap: the bend comes out darker
+      return;
+    }
+    if (b.type === 'ldr') amt *= Math.max(0.05, lamp);
+    fx(a, sr, amt);
+  }
   function applyBends(k, d, out, sr) {
     for (const m of d.mods || []) { const def = (k.MODS || []).find(x => x.id === m.id); if (def && def.post) def.post(out, d, sr, DSP, m.v); }
-    for (const b of d.bends || []) if (BENDS[b.fx]) BENDS[b.fx](out, sr, b.amount);
+    for (const b of d.bends || []) bendWith(b, out, sr, d.lamp == null ? 0.5 : d.lamp);
+    if (d.voltGain && d.voltGain !== 1) for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * d.voltGain * 1.1) / 1.1;
+    for (let i = 0; i < out.length; i++) if (!isFinite(out[i])) out[i] = 0; // a crazy part value must never break the audio
     if ((d.bends && d.bends.length) || (d.mods && d.mods.length)) { let p = 0; for (const v of out) p = Math.max(p, Math.abs(v)); if (p > 0.95) for (let i = 0; i < out.length; i++) out[i] *= 0.95 / p; }
   }
 
@@ -762,10 +907,11 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     opts = opts || {};
     const sr = opts.sampleRate || SR;
     if (!node || node === 'auto') node = d.reach === 'none' ? (k.TESTPOINTS[0] && k.TESTPOINTS[0].node) : d.reach;
-    if (node === 'jack' && !d.outJack) return new Float32Array(Math.round(sr * 0.3));
+    if (node === 'jack' && (!d.outJack || d.dead)) return new Float32Array(Math.round(sr * 0.3)); // a dead short: nothing at all
     const seed = opts.hitSeed == null ? 1234 : opts.hitSeed;
     const dd = opts.clean ? d : drift(d, seed);
     const out = k.render(dd, node, Object.assign({ sampleRate: sr }, opts), DSP);
+    for (let i = 0; i < out.length; i++) if (!isFinite(out[i])) out[i] = 0; else if (out[i] > 4) out[i] = 4; else if (out[i] < -4) out[i] = -4;
     if (node === 'jack') applyBends(k, dd, out, sr);
     if (d.hum && d.chip && node !== (k.TESTPOINTS[0] && k.TESTPOINTS[0].node)) hum(out, sr, opts.seed);
     if (!opts.clean) analogize(out, sr, seed, dd);
@@ -2129,6 +2275,9 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function defs() {
     return `
     <radialGradient id="gGold" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff1b8"/><stop offset=".35" stop-color="#e3b85a"/><stop offset=".8" stop-color="#a8792a"/><stop offset="1" stop-color="#7a5418"/></radialGradient>
+    <radialGradient id="gHeat"><stop offset="0" stop-color="#ffb347" stop-opacity=".9"/><stop offset=".5" stop-color="#ff5a1f" stop-opacity=".35"/><stop offset="1" stop-color="#ff2a00" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gFrost"><stop offset="0" stop-color="#e8f6ff" stop-opacity=".85"/><stop offset=".55" stop-color="#8fd0ff" stop-opacity=".35"/><stop offset="1" stop-color="#5ab4ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gScorch"><stop offset="0" stop-color="#050404" stop-opacity=".95"/><stop offset=".55" stop-color="#1c1611" stop-opacity=".75"/><stop offset="1" stop-color="#3a2a1a" stop-opacity="0"/></radialGradient>
     <radialGradient id="gSolder" cx="32%" cy="28%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".18" stop-color="#e9ecef"/><stop offset=".55" stop-color="#9aa1a8"/><stop offset=".85" stop-color="#5d646b"/><stop offset="1" stop-color="#3a3f44"/></radialGradient>
     <linearGradient id="gLead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4f6"/><stop offset=".5" stop-color="#a7adb3"/><stop offset="1" stop-color="#5b6167"/></linearGradient>
     <linearGradient id="gResBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7e2" stop-opacity=".75"/><stop offset=".28" stop-color="#ffffff" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
@@ -2657,8 +2806,40 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const cols = ['#d3532f', '#3f8fcf', '#5fae5a', '#e0b13a', '#b35fc8', '#e07a9a'];
     (boardState.bends || []).forEach((p, i) => {
       const a = sp.bends[p[0]], b = sp.bends[p[1]]; if (!a || !b) return;
-      s += `<g class="bendwire" data-wire="${i}" style="cursor:pointer">` + kynar(wirePath(a.x, a.y, b.x, b.y, 50), cols[i % cols.length]) + solder(a.x, a.y, 5) + solder(b.x, b.y, 5) + '</g>';
+      const type = p[2] || 'wire';
+      s += `<g class="bendwire" data-wire="${i}" style="cursor:pointer">`;
+      if (type === 'wire') s += kynar(wirePath(a.x, a.y, b.x, b.y, 50), cols[i % cols.length]);
+      else {
+        // a part dangling in the air between the two points, on two kynar legs
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + 34, ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+        const r = rnd('bend' + i + type);
+        s += kynar(wirePath(a.x, a.y, mx - 22 * Math.cos(ang * Math.PI / 180), my - 22 * Math.sin(ang * Math.PI / 180), 14), cols[i % cols.length]);
+        s += kynar(wirePath(mx + 22 * Math.cos(ang * Math.PI / 180), my + 22 * Math.sin(ang * Math.PI / 180), b.x, b.y, 14), cols[i % cols.length]);
+        s += `<g transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(0)}) scale(.62)">`;
+        if (type === 'res') s += drawBody({ kind: 'res', ref: 'X' + i }, { value: '10k' }, r, {});
+        else if (type === 'diode') s += drawBody({ kind: 'diode', ref: 'X' + i }, { value: '1N4148' }, r, {});
+        else if (type === 'cap') s += `<path d="M-36 0 H-10 M10 0 H36" stroke="url(#gLead)" stroke-width="3.2"/><ellipse cx="2" cy="4" rx="15" ry="13" fill="#000" opacity=".35"/><ellipse cx="0" cy="0" rx="14" ry="12.5" fill="#c9762f"/><ellipse cx="-4" cy="-4" rx="6" ry="3.5" fill="#fff" opacity=".22"/><text x="0" y="3.5" font-family="Arial" font-size="8" font-weight="700" fill="#3a1d07" text-anchor="middle">104</text>`;
+        else s += `<path d="M-36 0 H-10 M10 0 H36" stroke="url(#gLead)" stroke-width="3.2"/><circle cx="2" cy="4" r="13" fill="#000" opacity=".35"/><circle r="12.5" fill="#e6c58a"/><circle r="12.5" fill="none" stroke="#a88246" stroke-width="1.5"/><path d="M-7 -6 h10 v3 h-10 v3 h10 v3 h-10 v3 h10" fill="none" stroke="#b3261e" stroke-width="1.6"/><ellipse cx="-4" cy="-6" rx="5" ry="2.5" fill="#fff" opacity=".35"/>`;
+        s += '</g>';
+      }
+      s += solder(a.x, a.y, 5) + solder(b.x, b.y, 5) + '</g>';
     });
+    // heat gun / freeze spray glow, burnt parts
+    const u = boardState.ug || {};
+    for (const [ref, h] of Object.entries(u.heat || {})) {
+      const p = k.BY_REF[ref]; if (!p || Math.abs(h) < 0.05) continue;
+      const hot = h > 0, a = Math.min(1, Math.abs(h));
+      s += `<g pointer-events="none"><circle cx="${p.x}" cy="${p.y}" r="${34 + 10 * a}" fill="url(#${hot ? 'gHeat' : 'gFrost'})" opacity="${(0.35 + 0.55 * a).toFixed(2)}"/>`;
+      if (!hot) for (let j = 0; j < 7; j++) { const an = j * 0.9, rr = 14 + (j % 3) * 7; s += `<path d="M${(p.x + Math.cos(an) * rr).toFixed(1)} ${(p.y + Math.sin(an) * rr).toFixed(1)} l3 -3 m-3 0 l3 3" stroke="#e8f6ff" stroke-width="1" opacity="${a.toFixed(2)}"/>`; }
+      s += '</g>';
+    }
+    for (const ref of Object.keys(u.burnt || {})) {
+      const p = k.BY_REF[ref]; if (!p) continue;
+      const r = rnd('burn' + ref);
+      s += `<g pointer-events="none"><ellipse cx="${p.x}" cy="${p.y}" rx="${30 + r() * 8}" ry="${22 + r() * 6}" fill="url(#gScorch)" opacity=".9"/>`;
+      for (let j = 0; j < 4; j++) { const an = r() * 6.28, l = 8 + r() * 12; s += `<path d="M${p.x} ${p.y} l${(Math.cos(an) * l).toFixed(1)} ${(Math.sin(an) * l).toFixed(1)}" stroke="#0b0a09" stroke-width="${1 + r()}" opacity=".8"/>`; }
+      s += `<circle cx="${p.x + 4}" cy="${p.y - 3}" r="2" fill="#ff7b2e" opacity=".6"/></g>`;
+    }
     if (opts.underground) sp.bends.forEach((b, i) => {
       s += `<g class="bend" data-bend="${i}" style="cursor:crosshair"><circle cx="${b.x}" cy="${b.y}" r="20" fill="transparent"/>` +
         `<circle cx="${b.x}" cy="${b.y}" r="9" fill="url(#gSolder)"/><circle cx="${b.x}" cy="${b.y}" r="3.5" fill="#0a0b0c"/>` +
@@ -2937,6 +3118,88 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 
 </script>
 <script>
+// D1Y – UNDERGROUND sanity check: what is crazy-but-fine, what makes no sense, what will smoke.
+// Pure logic, runs in Node (tests) and in the browser.
+(function (root) {
+  'use strict';
+  const C = (root.D1Y && root.D1Y.circuit) || require('./circuit.js');
+  const L = (en, de) => ({ en, de });
+
+  const VOLT = { min: 5, max: 18, def: 12 };
+  // how many hits a part survives in a dangerous state before it gives up
+  const STRESS = { elecFlip: 2, chipFlip: 3, overvolt: 3, ledRes: 2 };
+
+  function ug(board) { return board.ug || {}; }
+  function def(k, ref) { const p = k.BY_REF[ref]; return p && p.value != null ? C.parseValue(p.value) : NaN; }
+
+  // list of { level: 'odd' | 'danger', ref?, key, text, burn? } – burn: part dies after STRESS hits
+  function sanity(k, board) {
+    const out = [], u = ug(board), st = board.parts;
+    const add = (level, key, text, extra) => out.push(Object.assign({ level, key, text }, extra || {}));
+    for (const p of k.PARTS) {
+      const ps = st[p.ref]; if (!ps) continue;
+      if ((u.burnt || {})[p.ref]) { add('danger', 'burnt:' + p.ref, L(`${p.ref} is burnt. It does nothing until you replace it.`, `${p.ref} ist durchgebrannt. Er tut nichts mehr, bis du ihn ersetzt.`), { ref: p.ref, burnt: true }); continue; }
+      if (!ps.placed) { add('odd', 'missing:' + p.ref, L(`${p.ref} is pulled out – that part of the circuit is simply gone.`, `${p.ref} ist ausgelötet – dieser Teil der Schaltung fehlt einfach.`), { ref: p.ref }); continue; }
+      if (ps.flipped && p.pol) {
+        if (p.kind === 'elec') add('danger', 'flip:' + p.ref, L(`${p.ref} is in backwards. Reversed electrolytics bulge, hiss and pop – it will not survive long.`, `${p.ref} steckt falsch herum. Verpolte Elkos blähen sich auf, zischen und platzen – lange hält er das nicht aus.`), { ref: p.ref, burn: STRESS.elecFlip });
+        else if (p.kind.startsWith('dip')) add('danger', 'flip:' + p.ref, L(`${p.ref} is in backwards: power on the wrong pins. The chip gets hot fast and dies.`, `${p.ref} steckt verkehrt herum: Strom auf den falschen Beinen. Der Chip wird schnell heiß und stirbt.`), { ref: p.ref, burn: STRESS.chipFlip });
+        else if (p.kind === 'led') add('odd', 'flip:' + p.ref, L(`${p.ref} is reversed – it just stays dark. No harm done.`, `${p.ref} ist verpolt – sie bleibt einfach dunkel. Kein Schaden.`), { ref: p.ref });
+        else if (p.kind === 'diode') add('odd', 'flip:' + p.ref, L(`${p.ref} is reversed – it blocks where it should let current through.`, `${p.ref} ist verpolt – sie sperrt, wo sie durchlassen sollte.`), { ref: p.ref });
+        else if (p.kind === 'header') add('danger', 'flip:' + p.ref, L('The power cable is in backwards. On a real board: dead chips in a second. Here the board just stays off.', 'Das Stromkabel steckt falsch herum. Auf einer echten Platine: tote Chips in einer Sekunde. Hier bleibt die Platine einfach aus.'), { ref: p.ref });
+        else add('odd', 'flip:' + p.ref, L(`${p.ref} is in the wrong way round.`, `${p.ref} steckt falsch herum.`), { ref: p.ref });
+      }
+      const v = C.parseValue(ps.value), d0 = def(k, p.ref);
+      if (isFinite(v) && isFinite(d0) && d0 > 0 && (p.kind === 'res' || p.kind === 'film' || p.kind === 'cer' || p.kind === 'elec')) {
+        const r = v / d0;
+        if (p.kind === 'res' && p.ref === 'R6' && v < 220) add('danger', 'led:' + p.ref, L(`R6 = ${ps.value} lets far too much current into the LED. It will flash bright – once.`, `R6 = ${ps.value} lässt viel zu viel Strom in die LED. Sie blitzt hell auf – ein einziges Mal.`), { ref: 'D4', burn: STRESS.ledRes });
+        else if (p.kind === 'res' && v < 10) add('odd', 'short:' + p.ref, L(`${p.ref} = ${ps.value} is almost a piece of wire. The stage around it can’t do its job any more.`, `${p.ref} = ${ps.value} ist fast ein Stück Draht. Die Stufe drumherum kann ihre Arbeit nicht mehr machen.`), { ref: p.ref });
+        else if (r > 200) add('odd', 'huge:' + p.ref, L(`${p.ref} is ${Math.round(r)}× its normal value – for the circuit it’s nearly not there.`, `${p.ref} hat das ${Math.round(r)}-fache seines Normalwerts – für die Schaltung ist er fast nicht mehr da.`), { ref: p.ref });
+        else if (r < 0.005) add('odd', 'tiny:' + p.ref, L(`${p.ref} is a tiny fraction of its normal value – expect very fast, thin or no sound.`, `${p.ref} ist nur noch ein Bruchteil seines Normalwerts – rechne mit sehr schnellem, dünnem oder gar keinem Klang.`), { ref: p.ref });
+        if (p.kind === 'elec' && v > 0.1) add('odd', 'farad:' + p.ref, L(`${p.ref} = ${ps.value}: that is a can the size of a beer bottle. It takes ages to charge.`, `${p.ref} = ${ps.value}: das ist eine Dose so groß wie eine Bierflasche. Die braucht ewig zum Laden.`), { ref: p.ref });
+      }
+    }
+    const volt = u.volt == null ? VOLT.def : u.volt;
+    if (volt >= 17) add('danger', 'volt', L(`${volt} V is above what the chips are rated for. They run hot and will burn out.`, `${volt} V liegt über dem, was die Chips aushalten. Sie werden heiß und brennen durch.`), { burn: STRESS.overvolt, volt: true });
+    else if (volt > 15) add('odd', 'volt', L(`${volt} V: more headroom, but the 16 V electrolytics are already sweating.`, `${volt} V: mehr Headroom, aber die 16-V-Elkos schwitzen schon.`));
+    else if (volt < 6.5) add('odd', 'volt', L(`${volt} V: the chips barely wake up. Sputtering and dropouts – that’s the sound of a dying battery.`, `${volt} V: die Chips wachen kaum auf. Stottern und Aussetzer – so klingt eine sterbende Batterie.`));
+    for (const [ref, h] of Object.entries(u.heat || {})) {
+      const p = k.BY_REF[ref]; if (!p) continue;
+      if (h > 0.75 && p.kind === 'elec') add('danger', 'heat:' + ref, L(`${ref} is getting cooked. Electrolytics dry out in the heat and lose their value for good.`, `${ref} wird gegart. Elkos trocknen in der Hitze aus und verlieren ihren Wert für immer.`), { ref, dry: true });
+      else if (h > 0.75 && p.kind.startsWith('dip')) add('odd', 'heat:' + ref, L(`${ref} is very hot – it starts to glitch. Fine for a moment.`, `${ref} ist sehr heiß – er fängt an zu glitchen. Kurz geht das.`), { ref });
+    }
+    for (const b of (board.bends || [])) {
+      const info = C.bendEffect(k.id, b[0], b[1], b[2]);
+      if (info.sense !== 'ok') add(info.sense, 'bend:' + info.key + ':' + info.type, info.why, { bend: true });
+    }
+    return out;
+  }
+
+  // a random crazy setup that won't burn anything
+  function surprise(k, board, r) {
+    r = r || Math.random;
+    const b = JSON.parse(JSON.stringify(board));
+    const roles = C.bendRoles(k.id);
+    const sig = roles.map((x, i) => x === 's' ? i : -1).filter(i => i >= 0);
+    const types = ['wire', 'res', 'cap', 'diode', 'ldr'];
+    b.bends = [];
+    const n = 1 + Math.floor(r() * 3);
+    for (let i = 0; i < n; i++) {
+      const a = sig[Math.floor(r() * sig.length)], c = sig[Math.floor(r() * sig.length)];
+      if (a !== c && !b.bends.some(p => (p[0] === a && p[1] === c) || (p[0] === c && p[1] === a))) b.bends.push([a, c, types[Math.floor(r() * types.length)]]);
+    }
+    b.ug = Object.assign({}, b.ug || {}, { volt: Math.round((7 + r() * 7) * 2) / 2, heat: {} });
+    const heatable = k.PARTS.filter(p => p.kind === 'res' || p.kind === 'film' || p.kind === 'cer');
+    for (let i = 0; i < 2; i++) { const p = heatable[Math.floor(r() * heatable.length)]; if (p) b.ug.heat[p.ref] = (r() < 0.5 ? -1 : 1) * (0.4 + r() * 0.3); }
+    return b;
+  }
+
+  const api = { VOLT, STRESS, sanity, surprise };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.D1Y = Object.assign(root.D1Y || {}, { chaos: api });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
 // D1Y – daily challenge, streaks, badges and the soldering-station rank.
 // Pure logic, runs in Node (tests) and in the browser.
 (function (root) {
@@ -3003,6 +3266,8 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     { id: 'modder', icon: 'trim', name: L('Warranty void', 'Garantie futsch'), desc: L('Solder in your first underground mod.', 'Löte deinen ersten Underground-Mod ein.'), test: f => f.modded },
     { id: 'bender', icon: 'bolt', name: L('Circuit bender', 'Circuit Bender'), desc: L('Find a bend.', 'Finde einen Bend.'), test: f => f.bends >= 1 },
     { id: 'bend-hunter', icon: 'skull', name: L('Bend hunter', 'Bend-Jäger'), desc: L('Find 15 different bends.', 'Finde 15 verschiedene Bends.'), test: f => f.bends >= 15 },
+    { id: 'smoke', icon: 'smoke', name: L('Magic smoke', 'Magischer Rauch'), desc: L('Burn a part in the underground.', 'Lass im Underground ein Bauteil abrauchen.'), test: f => f.smoke >= 1 },
+    { id: 'mad', icon: 'flask', name: L('Mad scientist', 'Verrückter Professor'), desc: L('Try 12 different crazy things.', 'Probier 12 verschiedene verrückte Sachen.'), test: f => f.chaos >= 12 },
     { id: 'preset', icon: 'disk', name: L('Patch keeper', 'Patch-Sammler'), desc: L('Save a rack preset.', 'Speichere ein Rack-Preset.'), test: f => f.presets >= 1 },
     { id: 'recorder', icon: 'tape', name: L('On tape', 'Auf Band'), desc: L('Record your rack as a WAV.', 'Nimm dein Rack als WAV auf.'), test: f => f.recs >= 1 },
     { id: 'daily-1', icon: 'sun', name: L('Daily grind', 'Tagesschicht'), desc: L('Solve a daily challenge.', 'Löse eine Tages-Challenge.'), test: f => f.days >= 1 },
@@ -3019,7 +3284,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   ];
   function points(f) {
     return f.built.length * 4 + f.repairs * 2 + f.targets * 2 + Math.max(0, f.schoolBest - 1) * 3 +
-      Math.min(f.bends, 25) + (f.modded ? 2 : 0) + Math.min(f.days, 30) + (f.recs ? 2 : 0) + (f.presets ? 1 : 0);
+      Math.min(f.bends, 25) + (f.modded ? 2 : 0) + Math.min(f.days, 30) + (f.recs ? 2 : 0) + (f.presets ? 1 : 0) + Math.min(f.chaos || 0, 12) + (f.smoke ? 2 : 0);
   }
   function rank(f) {
     const p = points(f); let i = 0;
@@ -3045,7 +3310,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       targets: solved(tg), repairs: solved(rp), allTargets: solved(tg) === tg.length, allRepairs: solved(rp) === rp.length,
       schoolBest: (s.school && s.school.best) || 1, bends,
       modded: !!st.modded || kits.some(k => builds[k.id] && builds[k.id].board && Object.keys(builds[k.id].board.mods || {}).length),
-      presets: st.presets || 0, recs: st.recs || 0, best: d.best || 0, days: d.days || 0,
+      presets: st.presets || 0, recs: st.recs || 0, smoke: st.smoke || 0, chaos: (st.chaosSet || []).length, best: d.best || 0, days: d.days || 0,
     };
   }
 
@@ -3407,7 +3672,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 // D1Y – the app: kits, modes BUILD / TEST / SCHOOL / RACK, audio, scope, interaction.
 (function () {
   'use strict';
-  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, engage: E, midi: MI, i18n } = window.D1Y;
+  const { circuit: C, synth: S, art: A, lessons: LS, school: SC, challenges: T, rack: R, engage: E, midi: MI, chaos: CH, i18n } = window.D1Y;
   const { t, tr } = i18n;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -3445,6 +3710,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   st.daily = load('daily', null) || E.newStreak();
   st.stats = load('stats', {});
   st.dailyOn = null;
+  st.ugStress = {}; st.ugTool = 'wire'; st.ugHand = null; st.ugSel = null;
   if (!st.rack || !Array.isArray(st.rack.lanes)) {
     const four = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], back = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], off = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0], fm = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0];
     st.rack = { bpm: 122, vol: 0.8, lane: 0, lanes: [four, back, off, fm].map(a => a.map(Boolean)), cables: [], colN: 0, borrowed: {}, boards: {} };
@@ -3480,7 +3746,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   const take = () => Math.floor(Math.random() * 1e9); // every hit is a new take
 
   // ---------- helpers ----------
-  function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
+  function toast(msg, ms) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), ms || 2600); }
   const dailyActive = () => st.dailyOn && st.mode === 'test' && st.kit === st.dailyOn.kit;
   function taskKey() { return dailyActive() ? 'daily:' + st.dailyOn.day : st.kit + ':' + (st.tasks[st.kit] || ''); }
   function curBoard() { return st.mode === 'test' && (dailyActive() || st.tasks[st.kit]) ? st.taskBoards[taskKey()] : build().board; }
@@ -3542,7 +3808,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       clickable = p => p.step === build().step && !b.parts[p.ref].placed;
     } else clickable = p => !b.parts[p.ref].placed && st.mode === 'test';
     const probe = st.mode === 'test' ? st.probe : (d.reach === 'jack' ? null : d.reach);
-    return { d, highlight: hl, selected: UG() ? null : st.selected || st.trayPick, clickable, probe, noDefs: true, underground: UG() && build().done };
+    return { d, highlight: hl, selected: UG() ? st.ugSel : st.selected || st.trayPick, clickable, probe, noDefs: true, underground: UG() && build().done };
   }
   function renderBoard() {
     const svg = $('board');
@@ -3595,6 +3861,16 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       const bw = e.target.closest('.bendwire');
       if (bw) { build().board.bends.splice(+bw.dataset.wire, 1); afterUgChange(); return; }
       const bp = e.target.closest('.bend');
+      const fp = e.target.closest('.fp');
+      if (fp && st.ugHand && !bp) { ugHeat(fp.dataset.ref); return; }
+      if (fp && !bp) {
+        const ref = fp.dataset.ref, p = K().BY_REF[ref], b = build().board;
+        if (p.kind === 'pot' && b.parts[ref].placed && !(b.ug && b.ug.burnt && b.ug.burnt[ref])) {
+          potDrag = { ref, y: e.clientY, v: b.pots[ref], moved: false }; $('board').setPointerCapture(e.pointerId); return;
+        }
+        if (p.kind === 'toggle' && b.parts[ref].placed) { b.pots[ref] = b.pots[ref] ? 0 : 1; saveBuilds(); renderBoard(); trigger(); return; }
+        st.ugSel = st.ugSel === ref ? null : ref; renderBoard(); renderUndergroundSide(); return;
+      }
       if (bp) {
         const sp = A.modSpots(K()).bends[+bp.dataset.bend];
         bendDrag = { from: +bp.dataset.bend, x: sp.x, y: sp.y };
@@ -3647,11 +3923,17 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
         const a = bd.from, b = +g.dataset.bend, bends = build().board.bends || (build().board.bends = []);
         const i = bends.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
         if (i >= 0) bends.splice(i, 1); else {
-          bends.push([a, b]);
-          const fx = C.bendEffect(st.kit, a, b);
+          const type = st.ugTool || 'wire';
+          bends.push([a, b, type]);
+          const fx = C.bendEffect(st.kit, a, b, type);
           const f = st.found[st.kit] || (st.found[st.kit] = {});
-          const isNew = !f[fx.key]; f[fx.key] = fx.fx; save('found', st.found);
-          toast(`B${Math.min(a, b) + 1}–B${Math.max(a, b) + 1}: ${tr(BEND_NAMES[fx.fx])}${isNew ? ' ★' : ''}`);
+          const fk = fx.key + (type === 'wire' ? '' : '|' + type);
+          const isNew = !f[fk]; f[fk] = fx.fx; save('found', st.found);
+          chaosDid('bend:' + fx.fx + ':' + type);
+          const head = `B${Math.min(a, b) + 1}–B${Math.max(a, b) + 1} · ${tr(TYPE_NAMES[type])}: `;
+          if (fx.sense === 'ok') toast(head + tr(BEND_NAMES[fx.fx]) + (isNew ? ' ★' : ''));
+          else toast((fx.sense === 'danger' ? '🔥 ' : '⚠ ') + head + tr(fx.why), 5200);
+          if (fx.fx === 'dead') { const sp = A.modSpots(K()).bends; smoke($('board'), sp[a]); smoke($('board'), sp[b]); }
         }
         afterUgChange();
       }
@@ -3659,7 +3941,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     }
     if (!potDrag) return;
     const ref = potDrag.ref, moved = potDrag.moved; potDrag = null;
-    if (!moved) { st.selected = st.selected === ref ? null : ref; renderBoard(); }
+    if (!moved) { if (UG()) { st.ugSel = st.ugSel === ref ? null : ref; renderUndergroundSide(); } else st.selected = st.selected === ref ? null : ref; renderBoard(); }
     if (st.mode === 'build') { saveBuilds(); renderBuildSide(); } else if (UG()) { saveBuilds(); } else afterTestChange(true);
     if (moved) trigger();
   }
@@ -3776,6 +4058,21 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     short: { en: 'Dead short – just a pop. Pull it!', de: 'Kurzschluss – nur ein Plopp. Zieh ihn raus!' },
     warp: { en: 'Pitch warp – the timing gets drunk', de: 'Pitch-Warp – das Timing wird betrunken' },
     swell: { en: 'Reverse swell – it breathes in', de: 'Rückwärts – es atmet ein statt aus' },
+    mute: { en: 'Choked – the signal goes to ground', de: 'Abgewürgt – das Signal geht auf Masse' },
+    dull: { en: 'Darker and quieter – a load to ground', de: 'Dunkler und leiser – eine Last gegen Masse' },
+    muffle: { en: 'Muffled – a cap to ground eats the top', de: 'Dumpf – ein Kondensator auf Masse frisst die Höhen' },
+    rectify: { en: 'Rectified fuzz – half the wave is gone', de: 'Gleichgerichteter Fuzz – die halbe Welle ist weg' },
+    slam: { en: 'Slammed into the rail – square and brutal', de: 'An die Versorgung geknallt – eckig und brutal' },
+    bias: { en: 'Bias shift – lopsided overdrive', de: 'Arbeitspunkt verschoben – schiefe Verzerrung' },
+    thump: { en: 'Thump – only the click comes through', de: 'Plopp – nur der Knacks kommt durch' },
+    clipone: { en: 'One-sided clipping – the top gets flattened', de: 'Einseitiges Clipping – oben wird plattgedrückt' },
+    sag: { en: 'Supply sag – it runs out of breath', de: 'Spannung sackt ab – ihm geht die Luft aus' },
+    clean: { en: 'Decoupling – a cleaner supply, less hum', de: 'Abblocken – sauberere Versorgung, weniger Brummen' },
+    dead: { en: 'Dead short – silence and smoke', de: 'Kurzschluss – Stille und Rauch' },
+  };
+  const TYPE_NAMES = {
+    wire: { en: 'Wire', de: 'Draht' }, res: { en: '10k resistor', de: '10k-Widerstand' }, cap: { en: '100n capacitor', de: '100n-Kondensator' },
+    diode: { en: 'Diode', de: 'Diode' }, ldr: { en: 'Photocell', de: 'Fotowiderstand' },
   };
   function toggleMod(id) {
     const b = build().board; b.mods = b.mods || {};
@@ -3787,8 +4084,32 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     const k = K(), B = build();
     let h = `<h2>${t('underground')} · ${k.name}</h2>`;
     if (!B.done) { $('side').innerHTML = h + `<div class="note bad">${esc(t('ugLocked'))}</div><div class="row"><button class="btn primary" data-go="build">${t('build')} →</button></div>`; return; }
-    const b = B.board, mods = b.mods || {};
-    h += `<p style="font-size:14px">${esc(t('ugIntro'))}</p><h2>${t('mods')}</h2>`;
+    const b = B.board, mods = b.mods || {}, u = b.ug || {};
+    const warn = CH.sanity(k, b);
+    st.ugWarnKey = warn.map(w => w.key).join('|');
+    // sanity check
+    h += `<div class="sanity ${warn.some(w => w.level === 'danger') ? 'danger' : warn.length ? 'odd' : 'ok'}"><div class="sh"><b>${t('sanity')}</b><span>${warn.length ? warn.length + ' ' + t('issues') : '✓'}</span></div>`;
+    h += warn.length ? warn.map(w => `<p class="w ${w.level}">${w.level === 'danger' ? '🔥' : '⚠'} ${esc(tr(w.text))}${w.burn ? ` <i>${t('hitsLeft').replace('{n}', Math.max(0, w.burn - (st.ugStress[w.key] || 0)))}</i>` : ''}</p>`).join('') : `<p class="w">${esc(t('allSane'))}</p>`;
+    h += '</div>';
+    // selected part
+    if (st.ugSel) h += ugInspector(st.ugSel, warn);
+    // tools
+    h += `<h2>${t('ugTools')}</h2><p class="hint">${esc(t('ugToolsHelp'))}</p><div class="ugtools">${C.BEND_TYPES.map(ty => `<button class="ugt ${(st.ugTool || 'wire') === ty ? 'on' : ''}" data-ugtool="${ty}">${ugIcon(ty)}<span>${esc(tr(TYPE_NAMES[ty]))}</span></button>`).join('')}</div>`;
+    h += `<div class="ugtools two"><button class="ugt ${st.ugHand === 'heat' ? 'on' : ''}" data-ughand="heat">${ugIcon('heat')}<span>${t('heatGun')}</span></button><button class="ugt ${st.ugHand === 'freeze' ? 'on' : ''}" data-ughand="freeze">${ugIcon('freeze')}<span>${t('freeze')}</span></button></div>`;
+    if (st.ugHand) h += `<p class="hint amber">${esc(t(st.ugHand === 'heat' ? 'heatHelp' : 'freezeHelp'))}</p>`;
+    const volt = u.volt == null ? 12 : u.volt;
+    h += `<label class="slider volt">${t('supply')} <b id="voltVal" class="${volt >= 17 ? 'bad' : volt > 15 || volt < 6.5 ? 'odd' : ''}">${volt} V</b><input type="range" min="${CH.VOLT.min}" max="${CH.VOLT.max}" step="0.5" value="${volt}" data-ugvolt="1"></label>`;
+    if ((b.bends || []).some(p => p[2] === 'ldr')) h += `<label class="slider">💡 ${t('lamp')} <input type="range" min="0" max="1" step="0.01" value="${u.lamp == null ? 0.5 : u.lamp}" data-uglamp="1"></label>`;
+    h += `<div class="row"><button class="btn small primary" id="ugSurprise">🎲 ${t('surprise')}</button><button class="btn small" id="ugReset">${t('ugReset')}</button></div>`;
+    // bends
+    const f = st.found[k.id] || {};
+    h += `<h2 style="margin-top:14px">${t('bends')} · ${Object.keys(f).length} ${t('found')}</h2><p style="font-size:14px;color:var(--muted)">${esc(t('bendHelp'))}</p>`;
+    (b.bends || []).forEach((p, i) => {
+      const fx = C.bendEffect(k.id, p[0], p[1], p[2]);
+      h += `<div class="note ${fx.sense === 'danger' ? 'bad' : fx.sense === 'odd' ? 'oddn' : ''}"><b>B${Math.min(p[0], p[1]) + 1}–B${Math.max(p[0], p[1]) + 1}</b> <small>${esc(tr(TYPE_NAMES[fx.type]))}</small> ${esc(tr(BEND_NAMES[fx.fx]))} <button class="btn small" data-unbend="${i}" style="float:right">✕</button></div>`;
+    });
+    // mods
+    h += `<h2 style="margin-top:14px">${t('mods')}</h2>`;
     for (const m of k.MODS) {
       const on = mods[m.id] != null;
       h += `<div class="insp ugmod ${on ? 'on' : ''}"><div class="row" style="justify-content:space-between;margin:0"><b style="font-size:16px">${esc(tr(m.title))}</b><button class="btn small ${on ? '' : 'primary'}" data-togglemod="${m.id}">${on ? t('uninstall') : t('install')}</button></div>`;
@@ -3797,12 +4118,95 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
       if (on && m.kind === 'trim') h += `<label class="slider">${t('amount')} <input type="range" min="0" max="1" step="0.01" value="${mods[m.id]}" data-modval="${m.id}"></label>`;
       h += '</div>';
     }
-    const f = st.found[k.id] || {};
-    h += `<h2 style="margin-top:14px">${t('bends')} · ${Object.keys(f).length}/10 ${t('found')}</h2><p style="font-size:14px;color:var(--muted)">${esc(t('bendHelp'))}</p>`;
-    (b.bends || []).forEach((p, i) => { const fx = C.bendEffect(k.id, p[0], p[1]); h += `<div class="note"><b>B${Math.min(...p) + 1}–B${Math.max(...p) + 1}</b> ${esc(tr(BEND_NAMES[fx.fx]))} <button class="btn small" data-unbend="${i}" style="float:right">✕</button></div>`; });
-    const known = Object.entries(f).filter(([key]) => !(b.bends || []).some(p => Math.min(...p) + '-' + Math.max(...p) === key));
-    if (known.length) h += `<p style="font-size:13px;color:var(--muted)">${known.map(([key, fx]) => `B${key.replace('-', '–B').replace(/(\d+)/g, n => +n + 1)}: ${esc(tr(BEND_NAMES[fx]).split(' – ')[0])}`).join(' · ')}</p>`;
+    h += `<p style="font-size:13px;color:var(--muted)">${esc(t('ugIntro'))}</p>`;
+    const keep = $('side').scrollTop;
     $('side').innerHTML = h;
+    $('side').scrollTop = keep;
+  }
+  function ugIcon(kind) {
+    const I = {
+      wire: '<path d="M3 16 C 8 2, 16 22, 21 8" stroke="#e8c547" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+      res: '<path d="M2 12h4M18 12h4" stroke="#aab" stroke-width="1.6"/><rect x="6" y="8.5" width="12" height="7" rx="3" fill="#d9c49a"/><rect x="8.5" y="8.5" width="1.4" height="7" fill="#7a3"/><rect x="11.5" y="8.5" width="1.4" height="7" fill="#222"/><rect x="14.5" y="8.5" width="1.4" height="7" fill="#c62"/>',
+      cap: '<path d="M2 12h5M17 12h5" stroke="#aab" stroke-width="1.6"/><ellipse cx="12" cy="12" rx="6" ry="5.5" fill="#c9762f"/>',
+      diode: '<path d="M2 12h4M18 12h4" stroke="#aab" stroke-width="1.6"/><rect x="6" y="9" width="12" height="6" rx="2" fill="#c55a3a" opacity=".85"/><rect x="14" y="9" width="2" height="6" fill="#111"/>',
+      ldr: '<circle cx="12" cy="12" r="7" fill="#e6c58a"/><path d="M8 9h7v2h-7v2h7v2h-7" fill="none" stroke="#b3261e" stroke-width="1.2"/>',
+      heat: '<path d="M4 15h9l3-3h5v5h-5l-3-2" fill="#c7612a"/><path d="M5 15v5h4v-5" fill="#333"/><path d="M21 9c1-2 0-3-1-4M18 8c1-2 0-3-1-4" stroke="#ff8a3d" stroke-width="1.4" fill="none"/>',
+      freeze: '<rect x="8" y="7" width="8" height="14" rx="2" fill="#6fb6e8"/><rect x="10" y="3" width="4" height="4" fill="#ddd"/><path d="M18 5l3-2M18 7h4M18 9l3 2" stroke="#e8f6ff" stroke-width="1.2"/>',
+    };
+    return `<svg viewBox="0 0 24 24" width="24" height="24">${I[kind] || ''}</svg>`;
+  }
+  function ugInspector(ref, warn) {
+    const k = K(), b = build().board, p = k.BY_REF[ref], ps = b.parts[ref], u = b.ug || {};
+    const burnt = !!(u.burnt && u.burnt[ref]);
+    let h = `<div class="insp ugsel"><div class="ttl">${icon(p.kind, ps.value)}<div><b>${p.ref}</b><span>${esc(tr(LS.KINDS[p.kind]))}${p.label ? ' · ' + esc(p.label) : ''}</span></div><button class="btn small" id="ugSelClose" style="margin-left:auto">✕</button></div>`;
+    h += `<p style="margin:6px 0;font-size:13px;color:var(--muted)">${esc(tr(LS.role(k, ref)))}</p>`;
+    if (burnt) h += `<p class="warn">🔥 ${t('isBurnt')}</p><div class="row"><button class="btn small primary" id="ugReplace">${t('replace')}</button></div>`;
+    else if (ps.placed) {
+      if (p.value != null && ['res', 'film', 'cer', 'elec', 'pot'].includes(p.kind)) {
+        h += `<div class="row ugval"><input id="ugVal" value="${esc(ps.value)}" spellcheck="false"><button class="btn small" id="ugValSet">${t('set')}</button></div>`;
+        h += `<div class="row ugmul">${[['0.01', '÷100'], ['0.1', '÷10'], ['10', '×10'], ['100', '×100']].map(([m, l]) => `<button class="btn small" data-ugmul="${m}">${l}</button>`).join('')}<button class="btn small" id="ugStock">${t('stock')} ${esc(p.value)}</button></div>`;
+      }
+      h += '<div class="row">';
+      if (p.pol) h += `<button class="btn small" id="ugFlip">${ps.flipped ? t('flipBack') : t('flipIt')}</button>`;
+      h += `<button class="btn small" id="ugPull">${t('pullOut')}</button></div>`;
+    } else h += `<div class="row"><button class="btn small primary" id="ugSolder">${t('solderBack')}</button></div>`;
+    const mine = warn.filter(w => w.ref === ref);
+    if (mine.length) h += mine.map(w => `<p class="w ${w.level}">${w.level === 'danger' ? '🔥' : '⚠'} ${esc(tr(w.text))}</p>`).join('');
+    return h + '</div>';
+  }
+  function ugBoard() { const b = build().board; b.ug = b.ug || {}; return b; }
+  function chaosDid(key) {
+    const set = st.stats.chaosSet || (st.stats.chaosSet = []);
+    if (!set.includes(key)) { set.push(key); save('stats', st.stats); }
+  }
+  function ugHeat(ref) {
+    const b = ugBoard(), p = K().BY_REF[ref];
+    if (!b.parts[ref].placed) return;
+    const heat = b.ug.heat || (b.ug.heat = {});
+    const dir = st.ugHand === 'heat' ? 1 : -1;
+    heat[ref] = Math.max(-1, Math.min(1, (heat[ref] || 0) + dir * 0.45));
+    chaosDid(st.ugHand + ':' + p.kind);
+    if (heat[ref] > 0.75 && p.kind === 'elec' && !(b.ug.dry && b.ug.dry[ref])) {
+      (b.ug.dry || (b.ug.dry = {}))[ref] = true;
+      toast('🔥 ' + t('driedOut').replace('{r}', ref), 4200); smoke($('board'), p);
+    } else toast(`${st.ugHand === 'heat' ? '🔥' : '❄'} ${ref}: ${t(st.ugHand === 'heat' ? 'heated' : 'frozen')}`);
+    coolStart();
+    saveBuilds(); renderBoard(); renderUndergroundSide(); trigger();
+  }
+  let coolT = null;
+  function coolStart() {
+    if (coolT) return;
+    coolT = setInterval(() => {
+      let any = false;
+      for (const id of Object.keys(st.builds)) {
+        const u = st.builds[id].board.ug; if (!u || !u.heat) continue;
+        for (const r of Object.keys(u.heat)) { u.heat[r] *= 0.88; if (Math.abs(u.heat[r]) < 0.05) delete u.heat[r]; else any = true; }
+      }
+      if (UG()) { renderBoard(); const w = CH.sanity(K(), build().board).map(x => x.key).join('|'); if (w !== st.ugWarnKey && !(document.activeElement && document.activeElement.id === 'ugVal')) renderUndergroundSide(); }
+      if (!any) { clearInterval(coolT); coolT = null; saveBuilds(); }
+    }, 900);
+  }
+  // dangerous states take their toll on every hit
+  function ugStress() {
+    const k = K(), b = ugBoard();
+    const warn = CH.sanity(k, b);
+    let burnt = null;
+    for (const w of warn) {
+      if (w.bend && w.level === 'danger') { const sp = A.modSpots(k).bends; for (const p of b.bends || []) { const i = C.bendEffect(k.id, p[0], p[1], p[2]); if (i.fx === 'dead') { smoke($('board'), sp[p[0]]); } } }
+      if (!w.burn) continue;
+      st.ugStress[w.key] = (st.ugStress[w.key] || 0) + 1;
+      if (st.ugStress[w.key] >= w.burn) {
+        const ref = w.ref || (k.PARTS.find(p => p.kind.startsWith('dip')) || {}).ref;
+        if (!ref) continue;
+        (b.ug.burnt || (b.ug.burnt = {}))[ref] = true;
+        delete st.ugStress[w.key];
+        burnt = ref;
+        smoke($('board'), k.BY_REF[ref]); setTimeout(() => smoke($('board'), k.BY_REF[ref]), 350);
+        st.stats.smoke = (st.stats.smoke || 0) + 1; save('stats', st.stats);
+      }
+    }
+    if (burnt) { toast('💥 ' + t('burntNow').replace('{r}', burnt), 4200); saveBuilds(); renderBoard(); }
+    if (burnt || warn.some(w => w.burn)) renderUndergroundSide();
   }
 
   // ---------- TEST mode ----------
@@ -3864,6 +4268,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (node === 'none') { drawScope(null); setMeasure(''); toast(t('probeNone')); return; }
     const wave = S.renderHit(k, d, node, { hitSeed: take() });
     play(wave);
+    if (UG() && build().done) setTimeout(ugStress, 60);
     drawScope(wave, scopeSpan(k, d, node));
     setMeasure(measureText(k, d, node, wave));
   }
@@ -4298,6 +4703,8 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     disk: 'M5 4h12l3 3v13H5z M8 4v5h8V4 M8 20v-6h9v6', tape: 'M3 6h18v12H3z M8 12a2 2 0 1 0 .1 0 M16 12a2 2 0 1 0 .1 0 M8 10h8 M6 18l2-3h8l2 3',
     sun: 'M12 8a4 4 0 1 0 .1 0z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',
     flame: 'M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 3-6 .3 2 1 2.6 2 3 .3-3 0-5 0-8z',
+    smoke: 'M7 20c-3-2-2-6 1-6-1-3 3-6 6-4 2-3 7-1 6 3 3 1 2 6-1 7z M10 9c0-2 1-3 0-5 M14 8c1-2 0-3 1-5',
+    flask: 'M9 3h6 M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3 M7 15h10',
     flame2: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 .3 2 1 3 2 3.4.3-3.4 0-5.4 1-8.4z M12 14c.5 1.5 2 2 2 3.5a2 2 0 0 1-4 0c0-1 1-2 2-3.5z',
   };
   function badgeSvg(icon, got) {
@@ -4339,6 +4746,19 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     window.D1Y.lastRec = { seconds: len, hits: ev.length, bytes: blob.size };
     toast('● ' + t('recSaved'));
     if (st.mode === 'rack') renderRackSide();
+  }
+
+  function ugSetValue(txt) {
+    const ref = st.ugSel; if (!ref) return;
+    const raw = String(txt).trim().replace(/[ΩFf]$/, '').replace(',', '.');
+    const v = C.parseValue(raw);
+    if (!(v > 0) || !isFinite(v)) { toast(t('badValue')); return; }
+    const p = K().BY_REF[ref];
+    const lim = p.kind === 'res' || p.kind === 'pot' ? [0.1, 1e9] : [1e-13, 10];
+    if (v < lim[0] || v > lim[1]) { toast(t('outOfWorld')); return; }
+    ugBoard().parts[ref].value = raw;
+    chaosDid('value:' + p.kind + (v > C.parseValue(p.value) ? '+' : '-'));
+    afterUgChange();
   }
 
   // ---------- MIDI + CV ----------
@@ -4539,7 +4959,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 
   // ---------- events ----------
   function setMode(m) {
-    st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null;
+    st.mode = m; save('mode', m); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null; st.ugSel = null; st.ugHand = null; $('board').classList.remove('tool');
     if (m !== 'rack' && rk.timer) rackRun(false);
     if (m !== 'rack') { st.learnCC = false; rk.learnKnob = null; }
     render();
@@ -4547,7 +4967,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   }
   function setKit(id) {
     if (!C.kit(id)) return;
-    st.kit = id; save('kit', id); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null;
+    st.kit = id; save('kit', id); st.selected = null; st.trayPick = null; viewStep = null; st.dailyOn = null; st.ugSel = null; st.ugStress = {};
     if (!['build', 'test', 'underground'].includes(st.mode)) st.mode = 'build';
     render(); drawScope(null); setMeasure('');
   }
@@ -4580,6 +5000,26 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
     if (el.id === 'nextQ') { st.q = null; renderSchool(); return; }
     if (el.id === 'resetSchool') { st.school = SC.newState(); st.q = null; save('school', st.school); renderSchool(); return; }
     const tm = el.closest('[data-togglemod]'); if (tm) { toggleMod(tm.dataset.togglemod); return; }
+    const ugt = el.closest('[data-ugtool]'); if (ugt) { st.ugTool = ugt.dataset.ugtool; st.ugHand = null; renderUndergroundSide(); return; }
+    const ugh = el.closest('[data-ughand]'); if (ugh) { st.ugHand = st.ugHand === ugh.dataset.ughand ? null : ugh.dataset.ughand; renderUndergroundSide(); $('board').classList.toggle('tool', !!st.ugHand); return; }
+    if (el.id === 'ugSelClose') { st.ugSel = null; renderBoard(); renderUndergroundSide(); return; }
+    if (el.id === 'ugSurprise') {
+      const b = ugBoard(), sb = CH.surprise(K(), b);
+      b.bends = sb.bends; b.ug.volt = sb.ug.volt; b.ug.heat = sb.ug.heat; chaosDid('surprise'); coolStart();
+      toast('🎲 ' + t('surprised')); afterUgChange(); return;
+    }
+    if (el.id === 'ugReset') { const b = ugBoard(); b.bends = []; b.ug = { burnt: b.ug.burnt, dry: b.ug.dry }; st.ugStress = {}; afterUgChange(); return; }
+    if (el.id === 'ugReplace' || el.id === 'ugSolder') {
+      const b = ugBoard(), r = st.ugSel; if (b.ug.burnt) delete b.ug.burnt[r]; if (b.ug.dry) delete b.ug.dry[r];
+      b.parts[r].placed = true; if (el.id === 'ugReplace') b.parts[r].flipped = false;
+      for (const key of Object.keys(st.ugStress)) if (key.endsWith(':' + r)) delete st.ugStress[key];
+      toast('🔧 ' + t(el.id === 'ugReplace' ? 'replaced' : 'solderedBack').replace('{r}', r)); afterUgChange(); return;
+    }
+    if (el.id === 'ugFlip') { const ps = ugBoard().parts[st.ugSel]; ps.flipped = !ps.flipped; if (ps.flipped) chaosDid('flip'); afterUgChange(); return; }
+    if (el.id === 'ugPull') { ugBoard().parts[st.ugSel].placed = false; chaosDid('pull'); afterUgChange(); return; }
+    if (el.id === 'ugStock') { ugBoard().parts[st.ugSel].value = K().BY_REF[st.ugSel].value; afterUgChange(); return; }
+    if (el.id === 'ugValSet') { ugSetValue($('ugVal').value); return; }
+    const um = el.closest('[data-ugmul]'); if (um) { const ps = ugBoard().parts[st.ugSel]; const v = C.parseValue(ps.value) * +um.dataset.ugmul; ugSetValue(C.fmtValue(v, '').trim()); return; }
     const ub = el.closest('[data-unbend]'); if (ub) { build().board.bends.splice(+ub.dataset.unbend, 1); afterUgChange(); return; }
     if (el.closest('#dailyBtn')) { startDaily(); return; }
     if (el.closest('#rankBtn')) { showRank(); return; }
@@ -4602,6 +5042,8 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function confirmRestart() { try { return window.confirm(t('restartQ')); } catch (e) { return true; } }
   document.addEventListener('input', e => {
     if (e.target.dataset && e.target.dataset.modval) { build().board.mods[e.target.dataset.modval] = +e.target.value; renderBoard(); }
+    if (e.target.dataset && e.target.dataset.ugvolt) { const v = +e.target.value; ugBoard().ug.volt = v; const o = $('voltVal'); if (o) { o.textContent = v + ' V'; o.className = v >= 17 ? 'bad' : v > 15 || v < 6.5 ? 'odd' : ''; } }
+    if (e.target.dataset && e.target.dataset.uglamp) ugBoard().ug.lamp = +e.target.value;
   });
   $('presetFile').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -4611,9 +5053,11 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   document.addEventListener('change', e => {
     if (e.target.dataset && e.target.dataset.mset) { setMidiOpt(e.target); return; }
     if (e.target.dataset && e.target.dataset.modval) { saveBuilds(); trigger(); return; }
+    if (e.target.dataset && (e.target.dataset.ugvolt || e.target.dataset.uglamp)) { const v = ugBoard().ug.volt; if (v < 9) chaosDid('volt-low'); if (v > 15) chaosDid('volt-high'); saveBuilds(); renderUndergroundSide(); trigger(); return; }
     if (e.target.id === 'valSel' && st.selected) { curBoard().parts[st.selected].value = e.target.value; changed(); trigger(); }
   });
   document.addEventListener('keydown', e => {
+    if (e.target.id === 'ugVal' && e.key === 'Enter') { ugSetValue(e.target.value); return; }
     if (e.target.matches && e.target.matches('input, select, textarea')) return;
     if (e.code === 'Space') { e.preventDefault(); if (st.mode === 'rack') runToggle(); else trigger(); }
     if (st.mode === 'school' && /^[1-4]$/.test(e.key)) answerQ(+e.key - 1);

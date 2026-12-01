@@ -56,6 +56,9 @@
   function defs() {
     return `
     <radialGradient id="gGold" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff1b8"/><stop offset=".35" stop-color="#e3b85a"/><stop offset=".8" stop-color="#a8792a"/><stop offset="1" stop-color="#7a5418"/></radialGradient>
+    <radialGradient id="gHeat"><stop offset="0" stop-color="#ffb347" stop-opacity=".9"/><stop offset=".5" stop-color="#ff5a1f" stop-opacity=".35"/><stop offset="1" stop-color="#ff2a00" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gFrost"><stop offset="0" stop-color="#e8f6ff" stop-opacity=".85"/><stop offset=".55" stop-color="#8fd0ff" stop-opacity=".35"/><stop offset="1" stop-color="#5ab4ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gScorch"><stop offset="0" stop-color="#050404" stop-opacity=".95"/><stop offset=".55" stop-color="#1c1611" stop-opacity=".75"/><stop offset="1" stop-color="#3a2a1a" stop-opacity="0"/></radialGradient>
     <radialGradient id="gSolder" cx="32%" cy="28%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".18" stop-color="#e9ecef"/><stop offset=".55" stop-color="#9aa1a8"/><stop offset=".85" stop-color="#5d646b"/><stop offset="1" stop-color="#3a3f44"/></radialGradient>
     <linearGradient id="gLead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4f6"/><stop offset=".5" stop-color="#a7adb3"/><stop offset="1" stop-color="#5b6167"/></linearGradient>
     <linearGradient id="gResBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7e2" stop-opacity=".75"/><stop offset=".28" stop-color="#ffffff" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
@@ -584,8 +587,40 @@
     const cols = ['#d3532f', '#3f8fcf', '#5fae5a', '#e0b13a', '#b35fc8', '#e07a9a'];
     (boardState.bends || []).forEach((p, i) => {
       const a = sp.bends[p[0]], b = sp.bends[p[1]]; if (!a || !b) return;
-      s += `<g class="bendwire" data-wire="${i}" style="cursor:pointer">` + kynar(wirePath(a.x, a.y, b.x, b.y, 50), cols[i % cols.length]) + solder(a.x, a.y, 5) + solder(b.x, b.y, 5) + '</g>';
+      const type = p[2] || 'wire';
+      s += `<g class="bendwire" data-wire="${i}" style="cursor:pointer">`;
+      if (type === 'wire') s += kynar(wirePath(a.x, a.y, b.x, b.y, 50), cols[i % cols.length]);
+      else {
+        // a part dangling in the air between the two points, on two kynar legs
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + 34, ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+        const r = rnd('bend' + i + type);
+        s += kynar(wirePath(a.x, a.y, mx - 22 * Math.cos(ang * Math.PI / 180), my - 22 * Math.sin(ang * Math.PI / 180), 14), cols[i % cols.length]);
+        s += kynar(wirePath(mx + 22 * Math.cos(ang * Math.PI / 180), my + 22 * Math.sin(ang * Math.PI / 180), b.x, b.y, 14), cols[i % cols.length]);
+        s += `<g transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(0)}) scale(.62)">`;
+        if (type === 'res') s += drawBody({ kind: 'res', ref: 'X' + i }, { value: '10k' }, r, {});
+        else if (type === 'diode') s += drawBody({ kind: 'diode', ref: 'X' + i }, { value: '1N4148' }, r, {});
+        else if (type === 'cap') s += `<path d="M-36 0 H-10 M10 0 H36" stroke="url(#gLead)" stroke-width="3.2"/><ellipse cx="2" cy="4" rx="15" ry="13" fill="#000" opacity=".35"/><ellipse cx="0" cy="0" rx="14" ry="12.5" fill="#c9762f"/><ellipse cx="-4" cy="-4" rx="6" ry="3.5" fill="#fff" opacity=".22"/><text x="0" y="3.5" font-family="Arial" font-size="8" font-weight="700" fill="#3a1d07" text-anchor="middle">104</text>`;
+        else s += `<path d="M-36 0 H-10 M10 0 H36" stroke="url(#gLead)" stroke-width="3.2"/><circle cx="2" cy="4" r="13" fill="#000" opacity=".35"/><circle r="12.5" fill="#e6c58a"/><circle r="12.5" fill="none" stroke="#a88246" stroke-width="1.5"/><path d="M-7 -6 h10 v3 h-10 v3 h10 v3 h-10 v3 h10" fill="none" stroke="#b3261e" stroke-width="1.6"/><ellipse cx="-4" cy="-6" rx="5" ry="2.5" fill="#fff" opacity=".35"/>`;
+        s += '</g>';
+      }
+      s += solder(a.x, a.y, 5) + solder(b.x, b.y, 5) + '</g>';
     });
+    // heat gun / freeze spray glow, burnt parts
+    const u = boardState.ug || {};
+    for (const [ref, h] of Object.entries(u.heat || {})) {
+      const p = k.BY_REF[ref]; if (!p || Math.abs(h) < 0.05) continue;
+      const hot = h > 0, a = Math.min(1, Math.abs(h));
+      s += `<g pointer-events="none"><circle cx="${p.x}" cy="${p.y}" r="${34 + 10 * a}" fill="url(#${hot ? 'gHeat' : 'gFrost'})" opacity="${(0.35 + 0.55 * a).toFixed(2)}"/>`;
+      if (!hot) for (let j = 0; j < 7; j++) { const an = j * 0.9, rr = 14 + (j % 3) * 7; s += `<path d="M${(p.x + Math.cos(an) * rr).toFixed(1)} ${(p.y + Math.sin(an) * rr).toFixed(1)} l3 -3 m-3 0 l3 3" stroke="#e8f6ff" stroke-width="1" opacity="${a.toFixed(2)}"/>`; }
+      s += '</g>';
+    }
+    for (const ref of Object.keys(u.burnt || {})) {
+      const p = k.BY_REF[ref]; if (!p) continue;
+      const r = rnd('burn' + ref);
+      s += `<g pointer-events="none"><ellipse cx="${p.x}" cy="${p.y}" rx="${30 + r() * 8}" ry="${22 + r() * 6}" fill="url(#gScorch)" opacity=".9"/>`;
+      for (let j = 0; j < 4; j++) { const an = r() * 6.28, l = 8 + r() * 12; s += `<path d="M${p.x} ${p.y} l${(Math.cos(an) * l).toFixed(1)} ${(Math.sin(an) * l).toFixed(1)}" stroke="#0b0a09" stroke-width="${1 + r()}" opacity=".8"/>`; }
+      s += `<circle cx="${p.x + 4}" cy="${p.y - 3}" r="2" fill="#ff7b2e" opacity=".6"/></g>`;
+    }
     if (opts.underground) sp.bends.forEach((b, i) => {
       s += `<g class="bend" data-bend="${i}" style="cursor:crosshair"><circle cx="${b.x}" cy="${b.y}" r="20" fill="transparent"/>` +
         `<circle cx="${b.x}" cy="${b.y}" r="9" fill="url(#gSolder)"/><circle cx="${b.x}" cy="${b.y}" r="3.5" fill="#0a0b0c"/>` +

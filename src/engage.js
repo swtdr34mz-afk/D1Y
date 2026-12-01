@@ -64,6 +64,8 @@
     { id: 'modder', icon: 'trim', name: L('Warranty void', 'Garantie futsch'), desc: L('Solder in your first underground mod.', 'Löte deinen ersten Underground-Mod ein.'), test: f => f.modded },
     { id: 'bender', icon: 'bolt', name: L('Circuit bender', 'Circuit Bender'), desc: L('Find a bend.', 'Finde einen Bend.'), test: f => f.bends >= 1 },
     { id: 'bend-hunter', icon: 'skull', name: L('Bend hunter', 'Bend-Jäger'), desc: L('Find 15 different bends.', 'Finde 15 verschiedene Bends.'), test: f => f.bends >= 15 },
+    { id: 'smoke', icon: 'smoke', name: L('Magic smoke', 'Magischer Rauch'), desc: L('Burn a part in the underground.', 'Lass im Underground ein Bauteil abrauchen.'), test: f => f.smoke >= 1 },
+    { id: 'mad', icon: 'flask', name: L('Mad scientist', 'Verrückter Professor'), desc: L('Try 12 different crazy things.', 'Probier 12 verschiedene verrückte Sachen.'), test: f => f.chaos >= 12 },
     { id: 'preset', icon: 'disk', name: L('Patch keeper', 'Patch-Sammler'), desc: L('Save a rack preset.', 'Speichere ein Rack-Preset.'), test: f => f.presets >= 1 },
     { id: 'recorder', icon: 'tape', name: L('On tape', 'Auf Band'), desc: L('Record your rack as a WAV.', 'Nimm dein Rack als WAV auf.'), test: f => f.recs >= 1 },
     { id: 'daily-1', icon: 'sun', name: L('Daily grind', 'Tagesschicht'), desc: L('Solve a daily challenge.', 'Löse eine Tages-Challenge.'), test: f => f.days >= 1 },
@@ -80,7 +82,7 @@
   ];
   function points(f) {
     return f.built.length * 4 + f.repairs * 2 + f.targets * 2 + Math.max(0, f.schoolBest - 1) * 3 +
-      Math.min(f.bends, 25) + (f.modded ? 2 : 0) + Math.min(f.days, 30) + (f.recs ? 2 : 0) + (f.presets ? 1 : 0);
+      Math.min(f.bends, 25) + (f.modded ? 2 : 0) + Math.min(f.days, 30) + (f.recs ? 2 : 0) + (f.presets ? 1 : 0) + Math.min(f.chaos || 0, 12) + (f.smoke ? 2 : 0);
   }
   function rank(f) {
     const p = points(f); let i = 0;
@@ -106,7 +108,7 @@
       targets: solved(tg), repairs: solved(rp), allTargets: solved(tg) === tg.length, allRepairs: solved(rp) === rp.length,
       schoolBest: (s.school && s.school.best) || 1, bends,
       modded: !!st.modded || kits.some(k => builds[k.id] && builds[k.id].board && Object.keys(builds[k.id].board.mods || {}).length),
-      presets: st.presets || 0, recs: st.recs || 0, best: d.best || 0, days: d.days || 0,
+      presets: st.presets || 0, recs: st.recs || 0, smoke: st.smoke || 0, chaos: (st.chaosSet || []).length, best: d.best || 0, days: d.days || 0,
     };
   }
 
