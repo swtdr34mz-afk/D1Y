@@ -7,22 +7,29 @@ on:
   pull_request:
     types: [closed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Text für die Ankündigung (Markdown)
+        required: true
 
 jobs:
   post:
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - name: Neuerungen posten
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_D1Y }}
           BODY: ${{ github.event.pull_request.body }}
+          MANUAL: ${{ inputs.notes }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: |
           if [ -z "$WEBHOOK" ]; then echo "Kein Webhook hinterlegt – übersprungen."; exit 0; fi
           NOTES=$(printf '%s\n' "$BODY" | tr -d '\r' | awk '
             /^## /{ on = ($0 ~ /^## Discord[[:space:]]*$/); next }
             on && !/^🤖/ && !/claude\.ai\/code/ { print }')
+          if [ -n "$MANUAL" ]; then NOTES="$MANUAL"; fi
           NOTES=$(printf '%s' "$NOTES" | sed -e '/./,$!d' | head -c 3800)
           if [ -z "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ]; then echo "Kein Discord-Abschnitt – nichts gepostet."; exit 0; fi
           jq -n --arg notes "$NOTES" --arg url "https://swtdr34mz-afk.github.io/D1Y/" '{
