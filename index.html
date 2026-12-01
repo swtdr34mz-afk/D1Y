@@ -236,6 +236,11 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   .rankBtn .rn { display: none; }
   .badges { grid-template-columns: repeat(2, 1fr); }
 }
+@media (max-width: 1400px) {
+  .top { gap: 10px; }
+  .tabs button { padding: 8px 10px; letter-spacing: 1px; }
+  .kit { padding: 6px 8px; letter-spacing: .5px; }
+}
 
 </style>
 </head>
@@ -274,7 +279,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 </div>
 <input type="file" id="presetFile" accept=".json,application/json" hidden>
 <div class="modal" id="modal" hidden><div class="modalBox"><div id="modalBody"></div><button class="btn" id="modalClose"></button></div></div>
-<script>window.D1Y_VERSION = "0.4.0";</script>
+<script>window.D1Y_VERSION = "0.4.1";</script>
 <script>
 // D1Y – UI texts (English default, German switch).
 (function (root) {
@@ -3344,7 +3349,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('show'), 2600); }
   const dailyActive = () => st.dailyOn && st.mode === 'test' && st.kit === st.dailyOn.kit;
   function taskKey() { return dailyActive() ? 'daily:' + st.dailyOn.day : st.kit + ':' + (st.tasks[st.kit] || ''); }
-  function curBoard() { return st.mode === 'test' && st.tasks[st.kit] ? st.taskBoards[taskKey()] : build().board; }
+  function curBoard() { return st.mode === 'test' && (dailyActive() || st.tasks[st.kit]) ? st.taskBoards[taskKey()] : build().board; }
   const UG = () => st.mode === 'underground';
   function curTask() { return dailyActive() ? T.find(st.kit, st.dailyOn.id) : T.find(st.kit, st.tasks[st.kit]); }
   const icons = {};
@@ -4273,7 +4278,7 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
   drawScope(null);
   checkSharedLink();
   checkBadges();
-  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch, startDaily, startRec, stopRec, showRank };
+  window.D1Y.app = { st, render, setMode, setKit, trigger, rk, currentPatch, applyPatch, packPatch, unpackPatch, startDaily, startRec, stopRec, showRank, testChanged: afterTestChange };
 })();
 
 </script>
