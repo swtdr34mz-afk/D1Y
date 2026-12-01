@@ -1,3 +1,7 @@
+## 0.4.1
+- Fix: the daily challenge could show your own half-built board instead of the challenge board
+- Header fits in one row on 1280 px screens again
+
 ## 0.4.0
 - Daily challenge: one sound target a day, the same scrambled board for every player – solve it to keep your streak
 - Streak counter in the header with your best run and solved days
