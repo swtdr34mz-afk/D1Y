@@ -1,13 +1,13 @@
 /* D1Y – workbench look: dark slate anti-static mat, graphite panels, solder-iron amber */
 :root {
-  --mat: #1b2127;
-  --panel: #15181c;
-  --panel2: #1c2025;
-  --line: #2b3138;
-  --ink: #ece6d6;
-  --muted: #9ba3ab;
-  --amber: #f2a93b;
-  --amber2: #c7612a;
+  --mat: #0e1013;
+  --panel: #121419;
+  --panel2: #16181e;
+  --line: #17414b;
+  --ink: #e9eef0;
+  --muted: #8a929c;
+  --amber: #00d4ff;
+  --amber2: #c04dff;
   --good: #7fc26a;
   --bad: #e0573c;
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
@@ -275,3 +275,6 @@ p { line-height: 1.5; margin: 0 0 12px; color: #d9d3c4; }
 .note.oddn { border-left-color: #e8c547; }
 .note small { color: var(--muted); font-family: var(--mono); }
 #board.tool { cursor: crosshair; }
+
+/* the glass look of the SWTD AUDIO tools (13 Dec 2026): dark glass, a faint sheen, cyan light, violet for what is picked */
+body { background: radial-gradient(ellipse at 50% 35%, #17191c 0%, #0b0c0e 70%) fixed; }
