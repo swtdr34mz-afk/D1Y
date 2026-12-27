@@ -55,4 +55,4 @@ Bump `VERSION` and add a `## <version>` block to `CHANGES.md` – after the merg
 
 ---
 
-Unofficial and independent – not affiliated with Erica Synths. Made by SWTDR34MZ · [Discord](https://discord.gg/38wPnGZb7) · [Ko-fi](https://ko-fi.com/swtdr34mz)
+Unofficial and independent – not affiliated with Erica Synths. Made by SWTDR34MZ · [Discord](https://discord.gg/QEp8KqBcdG) · [Ko-fi](https://ko-fi.com/swtdr34mz)
