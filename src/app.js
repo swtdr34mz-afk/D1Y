@@ -104,7 +104,7 @@
     $('rankBtn').innerHTML = `${ironSvg(rk2.level)}<span class="rn">${esc(tr(rk2.name))}</span><span class="rb">${nb}/${E.BADGES.length}</span>`;
     $('rankBtn').title = t('rankTip');
     $('trigHint').textContent = t('trigHint');
-    $('foot').innerHTML = `D1Y v${esc(window.D1Y_VERSION || '')} · ${esc(t('footer'))} · <a href="https://swtdr34mz-afk.github.io/SWTD.audio/" target="_blank" rel="noopener">SWTD AUDIO</a> · <a href="https://discord.gg/38wPnGZb7" target="_blank" rel="noopener">Discord</a> · <a href="https://ko-fi.com/swtdr34mz" target="_blank" rel="noopener">Ko-fi</a>`;
+    $('foot').innerHTML = `D1Y v${esc(window.D1Y_VERSION || '')} · ${esc(t('footer'))} · <a href="https://swtdr34mz-afk.github.io/SWTD.audio/" target="_blank" rel="noopener">SWTD AUDIO</a> · <a href="https://discord.gg/QEp8KqBcdG" target="_blank" rel="noopener">Discord</a> · <a href="https://ko-fi.com/swtdr34mz" target="_blank" rel="noopener">Ko-fi</a>`;
   }
 
   function render() {
